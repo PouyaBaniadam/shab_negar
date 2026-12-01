@@ -1,0 +1,712 @@
+import 'dart:io';
+import 'dart:math' as math;
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:just_audio/just_audio.dart';
+import 'package:video_player/video_player.dart';
+import '../../core/theme/diary_palette.dart';
+import '../../core/widgets/liquid_glass_surface.dart';
+
+class MediaDialogs {
+  static void _hideKeyboard() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    SystemChannels.textInput.invokeMethod('TextInput.hide');
+  }
+
+  static Future<void> _showWithoutKeyboard(
+    BuildContext context, {
+    required WidgetBuilder builder,
+  }) async {
+    _hideKeyboard();
+    await showDialog<void>(
+      context: context,
+      builder: builder,
+    );
+    _hideKeyboard();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _hideKeyboard());
+  }
+
+  static Future<void> showAudio(
+    BuildContext context, {
+    required File file,
+    required String title,
+  }) {
+    return _showWithoutKeyboard(
+      context,
+      builder: (_) => Dialog(
+        backgroundColor: Colors.transparent,
+        child: _AudioPlayerDialogBody(file: file, title: title),
+      ),
+    );
+  }
+
+  static Future<void> showVideo(
+    BuildContext context, {
+    required File file,
+    required String title,
+  }) {
+    return _showWithoutKeyboard(
+      context,
+      builder: (_) => Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.all(16),
+        child: _VideoPlayerDialogBody(file: file, title: title),
+      ),
+    );
+  }
+
+  static Future<void> showImage(
+    BuildContext context, {
+    required File file,
+    required String title,
+  }) {
+    return _showWithoutKeyboard(
+      context,
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.all(12),
+        child: LiquidGlassSurface(
+          borderRadius: 26,
+          useBackdropGroup: false,
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: ctx.palette.ink,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    icon: Icon(
+                      Icons.close_rounded,
+                      color: ctx.palette.inkMuted,
+                    ),
+                    onPressed: () => Navigator.of(ctx).pop(),
+                  ),
+                ],
+              ),
+              Flexible(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: InteractiveViewer(
+                    minScale: 0.8,
+                    maxScale: 4.0,
+                    child: Image.file(file, fit: BoxFit.contain),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+String _formatMediaDuration(Duration d) {
+  final totalSeconds = d.inSeconds < 0 ? 0 : d.inSeconds;
+  final hours = totalSeconds ~/ 3600;
+  final minutes = (totalSeconds % 3600) ~/ 60;
+  final seconds = totalSeconds % 60;
+  final mm = minutes.toString().padLeft(2, '0');
+  final ss = seconds.toString().padLeft(2, '0');
+  if (hours > 0) return '$hours:$mm:$ss';
+  return '$mm:$ss';
+}
+
+class _AudioPlayerDialogBody extends StatefulWidget {
+  final File file;
+  final String title;
+
+  const _AudioPlayerDialogBody({required this.file, required this.title});
+
+  @override
+  State<_AudioPlayerDialogBody> createState() => _AudioPlayerDialogBodyState();
+}
+
+class _AudioPlayerDialogBodyState extends State<_AudioPlayerDialogBody> {
+  static const int _barCount = 42;
+
+  final AudioPlayer _player = AudioPlayer();
+  late List<double> _waveformBars;
+  double? _dragProgress;
+
+  @override
+  void initState() {
+    super.initState();
+    final seed = widget.file.existsSync() ? widget.file.lengthSync() : 42;
+    final rng = math.Random(seed);
+    _waveformBars = List.generate(
+      _barCount,
+      (i) {
+        final env = 0.55 + 0.45 * math.sin((i / (_barCount - 1)) * math.pi);
+        return (0.22 + rng.nextDouble() * 0.78) * env;
+      },
+    );
+    _sampleFileWaveform();
+    _initAudio();
+  }
+
+  /// Derives a consistent visual waveform from evenly spaced windows across
+  /// any audio format (m4a, mp3, wav, ogg, aac, opus) without codec crashes.
+  Future<void> _sampleFileWaveform() async {
+    try {
+      final length = await widget.file.length();
+      if (length < 512) return;
+
+      final raf = await widget.file.open(mode: FileMode.read);
+      try {
+        final headerSkip = math.min(256, length ~/ 8);
+        final usable = length - headerSkip;
+        final stride = usable ~/ _barCount;
+        if (stride <= 0) return;
+
+        final rawEnergies = <double>[];
+        const sampleWindow = 64;
+
+        for (int i = 0; i < _barCount; i++) {
+          final pos = headerSkip + i * stride;
+          await raf.setPosition(pos);
+          final chunk = await raf.read(math.min(sampleWindow, length - pos));
+          if (chunk.isEmpty) {
+            rawEnergies.add(0.25);
+            continue;
+          }
+          double sum = 0;
+          for (final b in chunk) {
+            sum += (b - 128).abs();
+          }
+          rawEnergies.add(sum / (chunk.length * 128.0));
+        }
+
+        final minVal = rawEnergies.reduce(math.min);
+        final maxVal = rawEnergies.reduce(math.max);
+        final span = (maxVal - minVal).abs();
+
+        if (span > 0.01 && mounted) {
+          setState(() {
+            _waveformBars = [
+              for (int i = 0; i < rawEnergies.length; i++)
+                (0.20 + ((rawEnergies[i] - minVal) / span) * 0.80)
+                    .clamp(0.18, 1.0),
+            ];
+          });
+        }
+      } finally {
+        await raf.close();
+      }
+    } catch (_) {
+// Keep deterministic fallback bars seamlessly.
+    }
+  }
+
+  Future<void> _initAudio() async {
+    await _player.setFilePath(widget.file.path);
+    await _player.play();
+  }
+
+  Future<void> _seekToProgress(double progress) async {
+    final total = _player.duration;
+    if (total == null || total.inMilliseconds <= 0) return;
+    final targetMs = (total.inMilliseconds * progress.clamp(0.0, 1.0)).round();
+    await _player.seek(Duration(milliseconds: targetMs));
+  }
+
+  Future<void> _togglePlayPause(PlayerState? state) async {
+    final playing = state?.playing ?? false;
+    final completed = state?.processingState == ProcessingState.completed;
+    if (completed) {
+      await _player.seek(Duration.zero);
+      await _player.play();
+    } else if (playing) {
+      await _player.pause();
+    } else {
+      await _player.play();
+    }
+  }
+
+  @override
+  void dispose() {
+    _player.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+
+    return LiquidGlassSurface(
+      borderRadius: 26,
+      useBackdropGroup: false,
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.graphic_eq_rounded, color: p.accent),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  widget.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: p.ink,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 15,
+                  ),
+                ),
+              ),
+              IconButton(
+                icon: Icon(Icons.close_rounded, color: p.inkMuted),
+                onPressed: () => Navigator.of(context).pop(),
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+// Single unified interactive LTR waveform scrubber (no duplicate slider).
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: StreamBuilder<Duration>(
+              stream: _player.positionStream,
+              builder: (context, posSnap) {
+                final total = _player.duration ?? Duration.zero;
+                final pos = posSnap.data ?? Duration.zero;
+                final liveProgress = total.inMilliseconds <= 0
+                    ? 0.0
+                    : (pos.inMilliseconds / total.inMilliseconds)
+                        .clamp(0.0, 1.0);
+                final effectiveProgress = _dragProgress ?? liveProgress;
+                final displayPos = _dragProgress != null
+                    ? Duration(
+                        milliseconds:
+                            (total.inMilliseconds * _dragProgress!).round(),
+                      )
+                    : pos;
+
+                return Column(
+                  children: [
+                    _InteractiveWaveformScrubber(
+                      bars: _waveformBars,
+                      progress: effectiveProgress,
+                      activeColor: p.accent,
+                      secondaryColor: p.accentSecondary,
+                      inactiveColor: p.inkMuted.withValues(alpha: 0.28),
+                      onScrubUpdate: (v) {
+                        setState(() => _dragProgress = v);
+                      },
+                      onScrubEnd: (v) async {
+                        await _seekToProgress(v);
+                        if (mounted) {
+                          setState(() => _dragProgress = null);
+                        }
+                      },
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          _formatMediaDuration(displayPos),
+                          style: TextStyle(
+                            color: p.inkMuted,
+                            fontSize: 12,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                        Text(
+                          _formatMediaDuration(total),
+                          style: TextStyle(
+                            color: p.inkMuted,
+                            fontSize: 12,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 14),
+          StreamBuilder<PlayerState>(
+            stream: _player.playerStateStream,
+            builder: (context, stateSnap) {
+              final state = stateSnap.data;
+              final playing = (state?.playing ?? false) &&
+                  state?.processingState != ProcessingState.completed;
+              return IconButton.filled(
+                iconSize: 32,
+                onPressed: () => _togglePlayPause(state),
+                icon: Icon(
+                  playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                ),
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Single-track interactive waveform where tapping or dragging left-to-right
+/// directly scrubs audio playback.
+class _InteractiveWaveformScrubber extends StatelessWidget {
+  final List<double> bars;
+  final double progress;
+  final Color activeColor;
+  final Color secondaryColor;
+  final Color inactiveColor;
+  final ValueChanged<double> onScrubUpdate;
+  final ValueChanged<double> onScrubEnd;
+
+  const _InteractiveWaveformScrubber({
+    required this.bars,
+    required this.progress,
+    required this.activeColor,
+    required this.secondaryColor,
+    required this.inactiveColor,
+    required this.onScrubUpdate,
+    required this.onScrubEnd,
+  });
+
+  double _fractionFor(double dx, double width) {
+    if (width <= 0) return 0.0;
+    return (dx / width).clamp(0.0, 1.0);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: (d) {
+            final v = _fractionFor(d.localPosition.dx, width);
+            onScrubUpdate(v);
+            onScrubEnd(v);
+          },
+          onHorizontalDragStart: (d) {
+            onScrubUpdate(_fractionFor(d.localPosition.dx, width));
+          },
+          onHorizontalDragUpdate: (d) {
+            onScrubUpdate(_fractionFor(d.localPosition.dx, width));
+          },
+          onHorizontalDragEnd: (_) {
+            onScrubEnd(progress);
+          },
+          child: SizedBox(
+            height: 60,
+            width: double.infinity,
+            child: CustomPaint(
+              painter: _WaveformScrubberPainter(
+                bars: bars,
+                progress: progress,
+                activeColor: activeColor,
+                secondaryColor: secondaryColor,
+                inactiveColor: inactiveColor,
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _WaveformScrubberPainter extends CustomPainter {
+  final List<double> bars;
+  final double progress;
+  final Color activeColor;
+  final Color secondaryColor;
+  final Color inactiveColor;
+
+  const _WaveformScrubberPainter({
+    required this.bars,
+    required this.progress,
+    required this.activeColor,
+    required this.secondaryColor,
+    required this.inactiveColor,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (bars.isEmpty) return;
+
+    final count = bars.length;
+    final slotWidth = size.width / count;
+    final barWidth = (slotWidth * 0.54).clamp(2.4, 4.5);
+    final midY = size.height / 2;
+    final maxBarHeight = size.height - 12;
+    final scrubX = progress.clamp(0.0, 1.0) * size.width;
+
+    final activeShader = LinearGradient(
+      begin: Alignment.centerLeft,
+      end: Alignment.centerRight,
+      colors: [activeColor, secondaryColor],
+    ).createShader(Offset.zero & size);
+
+    final activePaint = Paint()..shader = activeShader;
+    final inactivePaint = Paint()..color = inactiveColor;
+
+    for (int i = 0; i < count; i++) {
+      final centerX = (i + 0.5) * slotWidth;
+      final barH = (maxBarHeight * bars[i]).clamp(6.0, maxBarHeight);
+      final rect = RRect.fromRectAndRadius(
+        Rect.fromCenter(
+          center: Offset(centerX, midY),
+          width: barWidth,
+          height: barH,
+        ),
+        const Radius.circular(4),
+      );
+      canvas.drawRRect(
+        rect,
+        centerX <= scrubX ? activePaint : inactivePaint,
+      );
+    }
+
+// Sleek vertical playhead indicator showing exact draggable scrub point.
+    final playheadX = scrubX.clamp(2.0, size.width - 2.0);
+    final playheadPaint = Paint()
+      ..color = activeColor
+      ..strokeWidth = 2.6
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(
+      Offset(playheadX, 4),
+      Offset(playheadX, size.height - 4),
+      playheadPaint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _WaveformScrubberPainter old) =>
+      old.progress != progress ||
+      old.bars != bars ||
+      old.activeColor != activeColor ||
+      old.inactiveColor != inactiveColor;
+}
+
+class _VideoPlayerDialogBody extends StatefulWidget {
+  final File file;
+  final String title;
+
+  const _VideoPlayerDialogBody({required this.file, required this.title});
+
+  @override
+  State<_VideoPlayerDialogBody> createState() => _VideoPlayerDialogBodyState();
+}
+
+class _VideoPlayerDialogBodyState extends State<_VideoPlayerDialogBody> {
+  late final VideoPlayerController _controller;
+  double? _dragValue;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = VideoPlayerController.file(widget.file)
+      ..initialize().then((_) {
+        if (mounted) {
+          setState(() {});
+          _controller.play();
+        }
+      });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _togglePlayPause(VideoPlayerValue val) async {
+    final atEnd = val.duration > Duration.zero && val.position >= val.duration;
+    if (atEnd) {
+      await _controller.seekTo(Duration.zero);
+      await _controller.play();
+    } else if (val.isPlaying) {
+      await _controller.pause();
+    } else {
+      await _controller.play();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final maxVideoHeight = MediaQuery.sizeOf(context).height * 0.54;
+
+    return LiquidGlassSurface(
+      borderRadius: 26,
+      useBackdropGroup: false,
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  widget.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: p.ink, fontWeight: FontWeight.w700),
+                ),
+              ),
+              IconButton(
+                icon: Icon(Icons.close_rounded, color: p.inkMuted),
+                onPressed: () => Navigator.of(context).pop(),
+              ),
+            ],
+          ),
+          if (_controller.value.isInitialized) ...[
+            ValueListenableBuilder<VideoPlayerValue>(
+              valueListenable: _controller,
+              builder: (_, val, __) {
+                final totalMs = val.duration.inMilliseconds;
+                final posMs = val.position.inMilliseconds;
+                final liveProgress =
+                    totalMs <= 0 ? 0.0 : (posMs / totalMs).clamp(0.0, 1.0);
+                final effectiveProgress = _dragValue ?? liveProgress;
+                final displayPos = _dragValue != null
+                    ? Duration(milliseconds: (totalMs * _dragValue!).round())
+                    : val.position;
+
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxHeight: maxVideoHeight),
+                      child: GestureDetector(
+                        onTap: () => _togglePlayPause(val),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(14),
+                          child: AspectRatio(
+                            aspectRatio: val.aspectRatio,
+                            child: Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                VideoPlayer(_controller),
+                                if (!val.isPlaying)
+                                  Container(
+                                    width: 54,
+                                    height: 54,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color:
+                                          Colors.black.withValues(alpha: 0.45),
+                                    ),
+                                    child: const Icon(
+                                      Icons.play_arrow_rounded,
+                                      color: Colors.white,
+                                      size: 34,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+// Forced Left-to-Right scrubber & timestamps even in RTL (Persian).
+                    Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: Column(
+                        children: [
+                          SliderTheme(
+                            data: SliderTheme.of(context).copyWith(
+                              trackHeight: 4,
+                              thumbShape: const RoundSliderThumbShape(
+                                enabledThumbRadius: 7,
+                              ),
+                              overlayShape: const RoundSliderOverlayShape(
+                                overlayRadius: 14,
+                              ),
+                            ),
+                            child: Slider(
+                              value: effectiveProgress,
+                              activeColor: p.accent,
+                              inactiveColor: p.inkMuted.withValues(alpha: 0.28),
+                              onChanged: (v) {
+                                setState(() => _dragValue = v);
+                              },
+                              onChangeEnd: (v) async {
+                                if (totalMs > 0) {
+                                  await _controller.seekTo(
+                                    Duration(
+                                        milliseconds: (totalMs * v).round()),
+                                  );
+                                }
+                                if (mounted) setState(() => _dragValue = null);
+                              },
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  _formatMediaDuration(displayPos),
+                                  style: TextStyle(
+                                    color: p.inkMuted,
+                                    fontSize: 12,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                                Text(
+                                  _formatMediaDuration(val.duration),
+                                  style: TextStyle(
+                                    color: p.inkMuted,
+                                    fontSize: 12,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    IconButton.filled(
+                      iconSize: 30,
+                      onPressed: () => _togglePlayPause(val),
+                      icon: Icon(
+                        val.isPlaying
+                            ? Icons.pause_rounded
+                            : Icons.play_arrow_rounded,
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ] else
+            const Padding(
+              padding: EdgeInsets.all(40),
+              child: CircularProgressIndicator(),
+            ),
+        ],
+      ),
+    );
+  }
+}
