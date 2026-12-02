@@ -39,8 +39,6 @@
   "mediaRecordVideo": "Record Video",
   "mediaRecordVoice": "Record Voice",
   "mediaImportAudio": "Import Audio File",
-  "recorderListening": "Listening...",
-  "recorderTapToRecord": "Tap to record",
   "recorderSave": "Attach Voice",
   "backupExport": "Export Backup",
   "backupRestore": "Restore Backup",

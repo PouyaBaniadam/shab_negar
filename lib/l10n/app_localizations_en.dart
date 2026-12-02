@@ -114,12 +114,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mediaImportAudio => 'Import Audio File';
 
   @override
-  String get recorderListening => 'Listening...';
-
-  @override
-  String get recorderTapToRecord => 'Tap to record';
-
-  @override
   String get recorderSave => 'Attach Voice';
 
   @override

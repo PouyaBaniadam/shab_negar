@@ -34,8 +34,6 @@
   "mediaRecordVideo": "فیلم‌برداری",
   "mediaRecordVoice": "ضبط ویس",
   "mediaImportAudio": "آپلود فایل صوتی",
-  "recorderListening": "در حال ضبط...",
-  "recorderTapToRecord": "برای ضبط لمس کنید",
   "recorderSave": "افزودن ویس",
   "backupExport": "گرفتن بکاپ",
   "backupRestore": "بازیابی بکاپ",

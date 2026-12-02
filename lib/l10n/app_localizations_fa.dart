@@ -114,12 +114,6 @@ class AppLocalizationsFa extends AppLocalizations {
   String get mediaImportAudio => 'آپلود فایل صوتی';
 
   @override
-  String get recorderListening => 'در حال ضبط...';
-
-  @override
-  String get recorderTapToRecord => 'برای ضبط لمس کنید';
-
-  @override
   String get recorderSave => 'افزودن ویس';
 
   @override

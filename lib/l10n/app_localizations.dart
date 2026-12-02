@@ -302,18 +302,6 @@ abstract class AppLocalizations {
   /// **'Import Audio File'**
   String get mediaImportAudio;
 
-  /// No description provided for @recorderListening.
-  ///
-  /// In en, this message translates to:
-  /// **'Listening...'**
-  String get recorderListening;
-
-  /// No description provided for @recorderTapToRecord.
-  ///
-  /// In en, this message translates to:
-  /// **'Tap to record'**
-  String get recorderTapToRecord;
-
   /// No description provided for @recorderSave.
   ///
   /// In en, this message translates to:
