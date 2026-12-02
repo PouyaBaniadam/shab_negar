@@ -4,8 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_quill/flutter_quill.dart' as quill;
 import 'package:image_picker/image_picker.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart'
-    hide LiquidGlassScope;
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' hide LiquidGlassScope;
 import '../../core/theme/diary_palette.dart';
 import '../../core/theme/glass_theme.dart';
 import '../../core/utils/jalali_calendar_helper.dart';
@@ -54,6 +53,7 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
 
   DiaryEntry? _entry;
   DiaryMood? _selectedMood;
+  Offset _moodTapOrigin = const Offset(0.5, 0.18);
   List<String> _tags = [];
   String _cachedMarkdown = '';
   bool _hasSavedEntry = false;
@@ -205,8 +205,7 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
                       color: p.danger.withValues(alpha: 0.16),
                       shape: BoxShape.circle,
                     ),
-                    child:
-                        Icon(CupertinoIcons.trash, color: p.danger, size: 19),
+                    child: Icon(CupertinoIcons.trash, color: p.danger, size: 19),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -292,9 +291,51 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
     setState(() => _isFocusMode = !_isFocusMode);
   }
 
-  Future<void> _selectMood(DiaryMood mood) async {
+  void _playMoodHaptic(DiaryMood? mood) {
+    if (mood == null) {
+      HapticFeedback.selectionClick();
+      return;
+    }
+    switch (mood) {
+      case DiaryMood.joyful:
+      case DiaryMood.excited:
+        HapticFeedback.lightImpact();
+        Future<void>.delayed(
+          const Duration(milliseconds: 70),
+          HapticFeedback.selectionClick,
+        );
+      case DiaryMood.sad:
+      case DiaryMood.tired:
+        HapticFeedback.mediumImpact();
+      case DiaryMood.angry:
+      case DiaryMood.anxious:
+        HapticFeedback.heavyImpact();
+      case DiaryMood.calm:
+      case DiaryMood.grateful:
+      case DiaryMood.neutral:
+        HapticFeedback.selectionClick();
+    }
+  }
+
+  Future<void> _selectMood(DiaryMood mood, BuildContext chipContext) async {
+    final screenSize = MediaQuery.sizeOf(context);
+    final box = chipContext.findRenderObject() as RenderBox?;
+    if (box != null &&
+        box.hasSize &&
+        screenSize.width > 0 &&
+        screenSize.height > 0) {
+      final centerGlobal = box.localToGlobal(box.size.center(Offset.zero));
+      _moodTapOrigin = Offset(
+        (centerGlobal.dx / screenSize.width).clamp(0.05, 0.95),
+        (centerGlobal.dy / screenSize.height).clamp(0.05, 0.95),
+      );
+    }
+
+    final nextMood = _selectedMood == mood ? null : mood;
+    _playMoodHaptic(nextMood);
+
     setState(() {
-      _selectedMood = _selectedMood == mood ? null : mood;
+      _selectedMood = nextMood;
     });
     if (!_isEditing) {
       await _saveCurrentEntry();
@@ -302,9 +343,9 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
   }
 
   Future<MediaAttachment?> _acquireMedia(
-    MediaType type, {
-    dynamic morphAnchor,
-  }) async {
+      MediaType type, {
+        dynamic morphAnchor,
+      }) async {
     _hideKeyboard();
     final l = context.l10n;
     MediaAttachment? result;
@@ -353,9 +394,9 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
   }
 
   Future<void> _insertNewMedia(
-    MediaType type, {
-    dynamic morphAnchor,
-  }) async {
+      MediaType type, {
+        dynamic morphAnchor,
+      }) async {
     final attachment = await _acquireMedia(type, morphAnchor: morphAnchor);
     if (attachment == null || !mounted) return;
     DiaryRichEditor.insertMediaEmbed(_quillController, attachment);
@@ -431,7 +472,12 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
           body: Stack(
             fit: StackFit.expand,
             children: [
-              AmbientGlassBackdrop(moodAccent: _selectedMood?.color),
+              AmbientGlassBackdrop(
+                mood: _selectedMood,
+                moodAccent: _selectedMood?.color,
+                touchOrigin: _moodTapOrigin,
+                isFocusMode: _isFocusMode,
+              ),
 
               // Full-bleed scroll area gliding smoothly behind the floating top
               // header, formatting bar, and bottom media dock for live refraction.
@@ -456,14 +502,14 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
                       child: _isFocusMode
                           ? const SizedBox.shrink()
                           : Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                _buildMoodStrip(context, p),
-                                const SizedBox(height: 12),
-                                _buildTagsSection(context, p, l),
-                                const SizedBox(height: 14),
-                              ],
-                            ),
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _buildMoodStrip(context, p),
+                          const SizedBox(height: 12),
+                          _buildTagsSection(context, p, l),
+                          const SizedBox(height: 14),
+                        ],
+                      ),
                     ),
                     if (_isEditing)
                       DiaryRichEditor(
@@ -527,8 +573,8 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
                               focusNode: _editorFocusNode,
                               onInsertDivider: () =>
                                   DiaryRichEditor.insertDivider(
-                                _quillController,
-                              ),
+                                    _quillController,
+                                  ),
                             ),
                           ),
                         ),
@@ -611,7 +657,7 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
               size: 40,
               iconSize: 19,
               tooltip:
-                  _isFocusMode ? l.exitFocusModeTooltip : l.focusModeTooltip,
+              _isFocusMode ? l.exitFocusModeTooltip : l.focusModeTooltip,
               icon: _isFocusMode
                   ? Icons.fullscreen_exit_rounded
                   : Icons.fullscreen_rounded,
@@ -671,32 +717,34 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
           itemBuilder: (_, idx) {
             final mood = DiaryMood.values[idx];
             final active = _selectedMood == mood;
-            return LiquidGlassSurface(
-              borderRadius: 18,
-              quality: active ? GlassQuality.premium : GlassQuality.standard,
-              variant: active ? GlassVariant.clear : GlassVariant.regular,
-              tintOverride: active ? mood.color : null,
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              stretchOnTouch: true,
-              inflateOnTouch: true,
-              onTap: () => _selectMood(mood),
-              child: Row(
-                children: [
-                  Icon(
-                    mood.icon,
-                    size: 17,
-                    color: mood.iconColorFor(p.isLight),
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    mood.localizedLabel(context),
-                    style: TextStyle(
-                      color: p.ink,
-                      fontSize: 12.5,
-                      fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+            return Builder(
+              builder: (chipCtx) => LiquidGlassSurface(
+                borderRadius: 18,
+                quality: active ? GlassQuality.premium : GlassQuality.standard,
+                variant: active ? GlassVariant.clear : GlassVariant.regular,
+                tintOverride: active ? mood.color : null,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                stretchOnTouch: true,
+                inflateOnTouch: true,
+                onTap: () => _selectMood(mood, chipCtx),
+                child: Row(
+                  children: [
+                    Icon(
+                      mood.icon,
+                      size: 17,
+                      color: mood.iconColorFor(p.isLight),
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 6),
+                    Text(
+                      mood.localizedLabel(context),
+                      style: TextStyle(
+                        color: p.ink,
+                        fontSize: 12.5,
+                        fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             );
           },
@@ -719,9 +767,9 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
             onTap: _isEditing
                 ? null
                 : () {
-                    widget.onTagSelected?.call(tag);
-                    Navigator.of(context).pop(true);
-                  },
+              widget.onTagSelected?.call(tag);
+              Navigator.of(context).pop(true);
+            },
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -781,35 +829,35 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
       onTap: () => _enterEditMode(),
       child: !hasContent
           ? Padding(
-              padding: const EdgeInsets.symmetric(vertical: 42),
-              child: Text(
-                l.emptyEntryPrompt,
-                textAlign: TextAlign.center,
-                style: TextStyle(color: p.inkMuted, fontSize: 14),
-              ),
-            )
+        padding: const EdgeInsets.symmetric(vertical: 42),
+        child: Text(
+          l.emptyEntryPrompt,
+          textAlign: TextAlign.center,
+          style: TextStyle(color: p.inkMuted, fontSize: 14),
+        ),
+      )
           : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (_titleController.text.trim().isNotEmpty) ...[
-                  Text(
-                    _titleController.text.trim(),
-                    style: TextStyle(
-                      color: p.ink,
-                      fontSize: 21,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                DiaryMarkdownRenderer(
-                  markdown: _cachedMarkdown,
-                  repository: widget.repository,
-                  vaultService: widget.vaultService,
-                  selectable: false,
-                ),
-              ],
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (_titleController.text.trim().isNotEmpty) ...[
+            Text(
+              _titleController.text.trim(),
+              style: TextStyle(
+                color: p.ink,
+                fontSize: 21,
+                fontWeight: FontWeight.w700,
+              ),
             ),
+            const SizedBox(height: 12),
+          ],
+          DiaryMarkdownRenderer(
+            markdown: _cachedMarkdown,
+            repository: widget.repository,
+            vaultService: widget.vaultService,
+            selectable: false,
+          ),
+        ],
+      ),
     );
   }
 

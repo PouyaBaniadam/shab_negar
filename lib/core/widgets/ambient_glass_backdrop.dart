@@ -1,27 +1,241 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
+import '../../domain/models/mood.dart';
 import '../theme/diary_palette.dart';
 
-/// Rich aurora mesh backdrop with stronger mood-driven colors and a deep
-/// obsidian/charcoal atmosphere for dark moods (sad / depressed).
-class AmbientGlassBackdrop extends StatelessWidget {
+/// Mood-driven GPU fragment shader backdrop with radial liquid shockwave
+/// transitions, smart battery/typing time dilation, and a seamless CustomPainter
+/// fallback while the shader program preloads.
+class AmbientGlassBackdrop extends StatefulWidget {
+  final DiaryMood? mood;
   final Color? moodAccent;
 
-  const AmbientGlassBackdrop({super.key, this.moodAccent});
+  /// Normalized (0..1) screen position of the tapped mood pill so the radial
+  /// shockwave expands directly from the user's finger.
+  final Offset? touchOrigin;
+
+  /// Slows shader motion during Focus Mode or active keyboard typing to save
+  /// battery and prevent visual distraction while writing.
+  final bool isFocusMode;
+
+  const AmbientGlassBackdrop({
+    super.key,
+    this.mood,
+    this.moodAccent,
+    this.touchOrigin,
+    this.isFocusMode = false,
+  });
+
+  @override
+  State<AmbientGlassBackdrop> createState() => _AmbientGlassBackdropState();
+}
+
+class _AmbientGlassBackdropState extends State<AmbientGlassBackdrop>
+    with TickerProviderStateMixin, WidgetsBindingObserver {
+  static ui.FragmentProgram? _cachedProgram;
+  static Future<ui.FragmentProgram>? _loadingFuture;
+
+  ui.FragmentShader? _shader;
+  late final Ticker _ticker;
+  late final AnimationController _transitionCtrl;
+
+  Duration _lastTick = Duration.zero;
+  double _elapsedSeconds = 0.0;
+  bool _appActive = true;
+
+  double _currMoodId = 0.0;
+  double _prevMoodId = 0.0;
+  Color? _currMoodColor;
+  Color? _prevMoodColor;
+  Offset _waveOrigin = const Offset(0.5, 0.18);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+
+    final initialMood = widget.mood ?? _inferMoodFromColor(widget.moodAccent);
+    _currMoodId = _moodToShaderId(initialMood);
+    _prevMoodId = _currMoodId;
+    _currMoodColor = initialMood?.color ?? widget.moodAccent;
+    _prevMoodColor = _currMoodColor;
+    if (widget.touchOrigin != null) {
+      _waveOrigin = widget.touchOrigin!;
+    }
+
+    _transitionCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 880),
+      value: 1.0,
+    );
+
+    _ticker = createTicker(_onTick);
+    _ensureShaderLoaded();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncTickerState();
+  }
+
+  @override
+  void didUpdateWidget(covariant AmbientGlassBackdrop oldWidget) {
+    super.didUpdateWidget(oldWidget);
+
+    final nextMood = widget.mood ?? _inferMoodFromColor(widget.moodAccent);
+    final nextId = _moodToShaderId(nextMood);
+    final nextColor = nextMood?.color ?? widget.moodAccent;
+
+    if (nextId != _currMoodId || nextColor != _currMoodColor) {
+      _prevMoodId = _currMoodId;
+      _prevMoodColor = _currMoodColor;
+      _currMoodId = nextId;
+      _currMoodColor = nextColor;
+      if (widget.touchOrigin != null) {
+        _waveOrigin = Offset(
+          widget.touchOrigin!.dx.clamp(0.0, 1.0),
+          widget.touchOrigin!.dy.clamp(0.0, 1.0),
+        );
+      }
+      _transitionCtrl.forward(from: 0.0);
+    }
+
+    _syncTickerState();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _appActive = state == AppLifecycleState.resumed;
+    _syncTickerState();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _ticker.dispose();
+    _transitionCtrl.dispose();
+    _shader?.dispose();
+    super.dispose();
+  }
+
+  static double _moodToShaderId(DiaryMood? mood) {
+    return switch (mood) {
+      null => 0.0,
+      DiaryMood.joyful => 1.0,
+      DiaryMood.calm => 2.0,
+      DiaryMood.grateful => 3.0,
+      DiaryMood.excited => 4.0,
+      DiaryMood.neutral => 5.0,
+      DiaryMood.tired => 6.0,
+      DiaryMood.anxious => 7.0,
+      DiaryMood.sad => 8.0,
+      DiaryMood.angry => 9.0,
+    };
+  }
+
+  static DiaryMood? _inferMoodFromColor(Color? color) {
+    if (color == null) return null;
+    for (final m in DiaryMood.values) {
+      if (m.color == color) return m;
+    }
+    return null;
+  }
+
+  Future<void> _ensureShaderLoaded() async {
+    try {
+      final program = _cachedProgram ??
+          await (_loadingFuture ??=
+              ui.FragmentProgram.fromAsset('shaders/mood_atmosphere.frag'));
+      _cachedProgram = program;
+      if (!mounted) return;
+      setState(() {
+        _shader = program.fragmentShader();
+      });
+      _syncTickerState();
+    } catch (_) {
+      // Fallback CustomPainter remains active if shaders are unavailable.
+    }
+  }
+
+  void _syncTickerState() {
+    if (!mounted) return;
+    final tickerEnabled = TickerMode.of(context);
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final shouldRun = _shader != null && _appActive && tickerEnabled && !reduceMotion;
+
+    if (shouldRun && !_ticker.isActive) {
+      _lastTick = Duration.zero;
+      _ticker.start();
+    } else if (!shouldRun && _ticker.isActive) {
+      _ticker.stop();
+    }
+  }
+
+  void _onTick(Duration elapsed) {
+    if (_lastTick == Duration.zero) {
+      _lastTick = elapsed;
+      return;
+    }
+    final rawDt = (elapsed - _lastTick).inMicroseconds / 1000000.0;
+    _lastTick = elapsed;
+    final clampedDt = rawDt.clamp(0.0, 0.05);
+
+    // Smoothly slow down animation pace when typing or in Focus Mode.
+    final keyboardOpen =
+        mounted && MediaQuery.viewInsetsOf(context).bottom > 80.0;
+    final timeScale = (widget.isFocusMode || keyboardOpen) ? 0.28 : 1.0;
+
+    setState(() {
+      _elapsedSeconds = (_elapsedSeconds + clampedDt * timeScale) % 3600.0;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final hasMood = moodAccent != null;
-    final targetPrimary = moodAccent ?? p.accent;
+    final currPrimary = _currMoodColor ?? p.accent;
+    final prevPrimary = _prevMoodColor ?? p.accent;
+    final activeShader = _shader;
 
+    if (activeShader != null) {
+      return RepaintBoundary(
+        child: AnimatedBuilder(
+          animation: _transitionCtrl,
+          builder: (context, _) {
+            return CustomPaint(
+              painter: _MoodShaderPainter(
+                shader: activeShader,
+                time: _elapsedSeconds,
+                isLight: p.isLight,
+                currMoodId: _currMoodId,
+                prevMoodId: _prevMoodId,
+                transition: _transitionCtrl.value,
+                touchOrigin: _waveOrigin,
+                baseTop: p.background,
+                baseBottom: p.backgroundGradientEnd,
+                currPrimary: currPrimary,
+                prevPrimary: prevPrimary,
+                defaultSecondary: p.accentSecondary,
+              ),
+              child: const SizedBox.expand(),
+            );
+          },
+        ),
+      );
+    }
+
+    // Seamless fallback while shader program initializes on first launch.
+    final hasMood = _currMoodColor != null;
     return RepaintBoundary(
       child: TweenAnimationBuilder<Color?>(
-        tween: ColorTween(end: targetPrimary),
+        tween: ColorTween(end: currPrimary),
         duration: const Duration(milliseconds: 520),
         curve: Curves.easeOutCubic,
         builder: (context, animatedPrimary, _) {
-          final primary = animatedPrimary ?? targetPrimary;
+          final primary = animatedPrimary ?? currPrimary;
           return CustomPaint(
             painter: _AuroraMeshPainter(
               isLight: p.isLight,
@@ -36,6 +250,87 @@ class AmbientGlassBackdrop extends StatelessWidget {
         },
       ),
     );
+  }
+}
+
+class _MoodShaderPainter extends CustomPainter {
+  final ui.FragmentShader shader;
+  final double time;
+  final bool isLight;
+  final double currMoodId;
+  final double prevMoodId;
+  final double transition;
+  final Offset touchOrigin;
+  final Color baseTop;
+  final Color baseBottom;
+  final Color currPrimary;
+  final Color prevPrimary;
+  final Color defaultSecondary;
+
+  const _MoodShaderPainter({
+    required this.shader,
+    required this.time,
+    required this.isLight,
+    required this.currMoodId,
+    required this.prevMoodId,
+    required this.transition,
+    required this.touchOrigin,
+    required this.baseTop,
+    required this.baseBottom,
+    required this.currPrimary,
+    required this.prevPrimary,
+    required this.defaultSecondary,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // 0..1: uResolution
+    shader.setFloat(0, size.width);
+    shader.setFloat(1, size.height);
+    // 2: uTime
+    shader.setFloat(2, time);
+    // 3: uIsLight
+    shader.setFloat(3, isLight ? 1.0 : 0.0);
+    // 4..6: uCurrMoodId, uPrevMoodId, uTransition
+    shader.setFloat(4, currMoodId);
+    shader.setFloat(5, prevMoodId);
+    shader.setFloat(6, transition);
+    // 7..8: uTouchOrigin
+    shader.setFloat(7, touchOrigin.dx);
+    shader.setFloat(8, touchOrigin.dy);
+    // 9..11: uBaseTop
+    shader.setFloat(9, baseTop.r);
+    shader.setFloat(10, baseTop.g);
+    shader.setFloat(11, baseTop.b);
+    // 12..14: uBaseBottom
+    shader.setFloat(12, baseBottom.r);
+    shader.setFloat(13, baseBottom.g);
+    shader.setFloat(14, baseBottom.b);
+    // 15..17: uCurrPrimary
+    shader.setFloat(15, currPrimary.r);
+    shader.setFloat(16, currPrimary.g);
+    shader.setFloat(17, currPrimary.b);
+    // 18..20: uPrevPrimary
+    shader.setFloat(18, prevPrimary.r);
+    shader.setFloat(19, prevPrimary.g);
+    shader.setFloat(20, prevPrimary.b);
+    // 21..23: uDefaultSecondary
+    shader.setFloat(21, defaultSecondary.r);
+    shader.setFloat(22, defaultSecondary.g);
+    shader.setFloat(23, defaultSecondary.b);
+
+    final paint = Paint()..shader = shader;
+    canvas.drawRect(Offset.zero & size, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _MoodShaderPainter old) {
+    return old.time != time ||
+        old.transition != transition ||
+        old.currMoodId != currMoodId ||
+        old.prevMoodId != prevMoodId ||
+        old.isLight != isLight ||
+        old.currPrimary != currPrimary;
   }
 }
 
@@ -57,11 +352,11 @@ class _AuroraMeshPainter extends CustomPainter {
   });
 
   Color _shiftHue(
-    Color color,
-    double degrees, {
-    double? saturation,
-    double? lightness,
-  }) {
+      Color color,
+      double degrees, {
+        double? saturation,
+        double? lightness,
+      }) {
     final hsl = HSLColor.fromColor(color);
     return hsl
         .withHue((hsl.hue + degrees) % 360)
@@ -81,15 +376,13 @@ class _AuroraMeshPainter extends CustomPainter {
       return;
     }
 
-    // Derive a rich harmonious secondary tone when a mood is active so the
-    // mood's color feels bold and unmistakable instead of washed out.
     final secondary = hasMood
         ? _shiftHue(
-            primary,
-            26,
-            saturation: (primaryHsl.saturation + 0.08).clamp(0.55, 1.0),
-            lightness: isLight ? 0.56 : 0.46,
-          )
+      primary,
+      26,
+      saturation: (primaryHsl.saturation + 0.08).clamp(0.55, 1.0),
+      lightness: isLight ? 0.56 : 0.46,
+    )
         : defaultSecondary;
 
     final basePaint = Paint()
@@ -179,7 +472,6 @@ class _AuroraMeshPainter extends CustomPainter {
     _drawSpecularArcs(canvas, size, rect, primary);
   }
 
-  /// Deep charcoal / obsidian monochrome atmosphere for Sad & Depressed moods.
   void _paintObsidianMood(Canvas canvas, Size size, Rect rect) {
     final deepTop = isLight
         ? Color.lerp(const Color(0xFFD5DAE3), primary, 0.38)!
@@ -282,12 +574,12 @@ class _AuroraMeshPainter extends CustomPainter {
   }
 
   void _drawOrb(
-    Canvas canvas, {
-    required Offset center,
-    required double radius,
-    required Color color,
-    required double opacity,
-  }) {
+      Canvas canvas, {
+        required Offset center,
+        required double radius,
+        required Color color,
+        required double opacity,
+      }) {
     final paint = Paint()
       ..shader = RadialGradient(
         colors: [
@@ -302,14 +594,14 @@ class _AuroraMeshPainter extends CustomPainter {
   }
 
   void _drawAuroraRibbon(
-    Canvas canvas, {
-    required Size size,
-    required double yStartFactor,
-    required double yControlFactor,
-    required double yEndFactor,
-    required double strokeWidth,
-    required List<Color> colors,
-  }) {
+      Canvas canvas, {
+        required Size size,
+        required double yStartFactor,
+        required double yControlFactor,
+        required double yEndFactor,
+        required double strokeWidth,
+        required List<Color> colors,
+      }) {
     final path = Path()
       ..moveTo(-size.width * 0.15, size.height * yStartFactor)
       ..quadraticBezierTo(
