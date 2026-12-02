@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_quill/flutter_quill.dart' as quill;
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'core/theme/app_theme.dart';
+import 'core/widgets/ambient_glass_backdrop.dart';
 import 'data/local/database_helper.dart';
 import 'data/repositories/sqlite_diary_repository.dart';
 import 'data/services/app_preferences_service.dart';
@@ -10,6 +11,8 @@ import 'data/services/backup_service.dart';
 import 'data/services/daily_reminder_service.dart';
 import 'data/services/media_vault_service.dart';
 import 'features/home/home_screen.dart';
+import 'features/media/siri_voice_recorder_sheet.dart';
+import 'features/splash/shab_negar_splash_screen.dart';
 import 'l10n/app_localizations.dart';
 
 class DiaryBouncingScrollBehavior extends MaterialScrollBehavior {
@@ -24,10 +27,6 @@ class DiaryBouncingScrollBehavior extends MaterialScrollBehavior {
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  try {
-    await LiquidGlassWidgets.initialize();
-  } catch (_) {}
-
   final prefsService = AppPreferencesService();
   await prefsService.load();
 
@@ -36,7 +35,16 @@ Future<void> main() async {
   final vaultService = MediaVaultService(dbHelper, repository);
   final backupService = BackupService(dbHelper);
   final reminderService = DailyReminderService(repository, prefsService);
-  await reminderService.initialize();
+
+// Warm up all shaders (Liquid Glass, Mood Atmosphere, Siri Orb), SQLite,
+// and notifications concurrently while the animated splash screen plays.
+  final bootFuture = Future.wait<void>([
+    LiquidGlassWidgets.initialize().catchError((_) {}),
+    AmbientGlassBackdrop.preload().catchError((_) {}),
+    SiriVoiceRecorderSheet.preload().catchError((_) {}),
+    dbHelper.database.then((_) {}).catchError((_) {}),
+    reminderService.initialize().catchError((_) {}),
+  ]);
 
   runApp(
     LiquidGlassWidgets.wrap(
@@ -47,6 +55,7 @@ Future<void> main() async {
         vaultService: vaultService,
         backupService: backupService,
         reminderService: reminderService,
+        bootFuture: bootFuture,
       ),
     ),
   );
@@ -58,6 +67,7 @@ class LocalDiaryApp extends StatefulWidget {
   final MediaVaultService vaultService;
   final BackupService backupService;
   final DailyReminderService reminderService;
+  final Future<void> bootFuture;
 
   const LocalDiaryApp({
     super.key,
@@ -66,6 +76,7 @@ class LocalDiaryApp extends StatefulWidget {
     required this.vaultService,
     required this.backupService,
     required this.reminderService,
+    required this.bootFuture,
   });
 
   @override
@@ -120,13 +131,17 @@ class _LocalDiaryAppState extends State<LocalDiaryApp>
             ...AppLocalizations.localizationsDelegates,
             quill.FlutterQuillLocalizations.delegate,
           ],
-          home: HomeScreen(
-            prefsService: widget.prefsService,
-            repository: widget.repository,
-            vaultService: widget.vaultService,
-            backupService: widget.backupService,
-            reminderService: widget.reminderService,
-            onToggleLocale: _toggleLocale,
+          home: ShabNegarSplashScreen(
+            initializationFuture: widget.bootFuture,
+            homeScreen: HomeScreen(
+              key: const ValueKey('shab_negar_home'),
+              prefsService: widget.prefsService,
+              repository: widget.repository,
+              vaultService: widget.vaultService,
+              backupService: widget.backupService,
+              reminderService: widget.reminderService,
+              onToggleLocale: _toggleLocale,
+            ),
           ),
         );
       },

@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import '../../../core/theme/diary_palette.dart';
 import '../../../core/utils/jalali_calendar_helper.dart';
@@ -364,7 +365,7 @@ class _BackupImportSheetState extends State<BackupImportSheet> {
                           IconButton(
                             visualDensity: VisualDensity.compact,
                             icon: Icon(
-                              Icons.delete_outline_rounded,
+                              CupertinoIcons.trash,
                               size: 18,
                               color: p.danger,
                             ),

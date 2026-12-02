@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_quill/flutter_quill.dart' as quill;
@@ -258,7 +259,7 @@ class _EmbeddedMediaCardState extends State<_EmbeddedMediaCard> {
                   visualDensity: VisualDensity.compact,
                   onPressed: widget.onDelete,
                   icon: Icon(
-                    Icons.delete_outline_rounded,
+                    CupertinoIcons.trash,
                     size: 19,
                     color: p.danger,
                   ),

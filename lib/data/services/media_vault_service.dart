@@ -18,6 +18,44 @@ class MediaVaultService {
 
   MediaVaultService(this._dbHelper, this._repository);
 
+  /// Generates a clean, language-neutral timestamp title: "YYYY-MM-DD HH:mm:ss".
+  static String formatTimestampTitle([DateTime? dateTime]) {
+    final now = dateTime ?? DateTime.now();
+    final y = now.year.toString().padLeft(4, '0');
+    final m = now.month.toString().padLeft(2, '0');
+    final d = now.day.toString().padLeft(2, '0');
+    final hh = now.hour.toString().padLeft(2, '0');
+    final mm = now.minute.toString().padLeft(2, '0');
+    final ss = now.second.toString().padLeft(2, '0');
+    return '$y-$m-$d $hh:$mm:$ss';
+  }
+
+  /// Replaces temporary cache prefixes (`scaled_`, `image_picker_`, UUIDs)
+  /// with a clean `YYYY-MM-DD HH:mm:ss` timestamp.
+  static String resolveCleanTitle(String? rawFileName) {
+    if (rawFileName == null || rawFileName.trim().isEmpty) {
+      return formatTimestampTitle();
+    }
+    final base = p.basenameWithoutExtension(rawFileName).trim();
+    final lower = base.toLowerCase();
+
+    final isTempCacheName = lower.startsWith('scaled_') ||
+        lower.startsWith('image_picker') ||
+        lower.startsWith('rn_image_picker') ||
+        lower.startsWith('trim.') ||
+        lower.startsWith(' img_') ||
+        lower.startsWith('img_') ||
+        lower.startsWith('vid_') ||
+        lower.startsWith('pxl_') ||
+        RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-').hasMatch(lower) ||
+        RegExp(r'^\d{8}_\d{6}').hasMatch(lower);
+
+    if (isTempCacheName || base.isEmpty) {
+      return formatTimestampTitle();
+    }
+    return base;
+  }
+
   Future<File> resolveFile(String relativePath) async {
     final vault = await _dbHelper.getVaultDirectory();
     return File(p.join(vault.path, relativePath));
@@ -45,7 +83,7 @@ class MediaVaultService {
       sourceFile: File(picked.path),
       entryDateKey: entryDateKey,
       type: MediaType.image,
-      title: p.basenameWithoutExtension(picked.name),
+      title: formatTimestampTitle(),
     );
   }
 
@@ -59,7 +97,7 @@ class MediaVaultService {
       sourceFile: File(picked.path),
       entryDateKey: entryDateKey,
       type: MediaType.video,
-      title: p.basenameWithoutExtension(picked.name),
+      title: formatTimestampTitle(),
     );
   }
 
@@ -67,13 +105,15 @@ class MediaVaultService {
     required String entryDateKey,
   }) async {
     final result = await FilePicker.pickFiles(type: FileType.audio);
-    final path = result.single.path;
+    if (result.isEmpty) return null;
+    final picked = result.first;
+    final path = picked.path;
     if (path == null) return null;
     return importFile(
       sourceFile: File(path),
       entryDateKey: entryDateKey,
       type: MediaType.audio,
-      title: p.basenameWithoutExtension(result.single.name),
+      title: resolveCleanTitle(picked.name),
     );
   }
 
@@ -95,12 +135,14 @@ class MediaVaultService {
     required String title,
     int? durationMs,
   }) async {
+    final cleanTitle =
+        title.trim().isEmpty ? formatTimestampTitle() : title.trim();
     final attachment = MediaAttachment(
       id: id,
       entryDateKey: entryDateKey,
       type: MediaType.audio,
       relativePath: relativePath,
-      title: title,
+      title: cleanTitle,
       durationMs: durationMs,
       createdAt: DateTime.now(),
     );
@@ -126,12 +168,16 @@ class MediaVaultService {
     await sourceFile.copy(destFile.path);
 
     final relativePath = p.join('media', type.key, fileName);
+    final resolvedTitle = (title == null || title.trim().isEmpty)
+        ? formatTimestampTitle()
+        : resolveCleanTitle(title);
+
     final attachment = MediaAttachment(
       id: id,
       entryDateKey: entryDateKey,
       type: type,
       relativePath: relativePath,
-      title: (title == null || title.trim().isEmpty) ? type.key : title.trim(),
+      title: resolvedTitle,
       durationMs: durationMs,
       createdAt: DateTime.now(),
     );

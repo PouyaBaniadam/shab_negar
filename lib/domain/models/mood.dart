@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 import '../../l10n/l10n_extension.dart';
 
 enum DiaryMood {
+  neutral('neutral', Icons.cloud_outlined, Color(0xFF64748B)),
   joyful('joyful', Icons.wb_sunny_rounded, Color(0xFFFFB300)),
   calm('calm', Icons.spa_rounded, Color(0xFF00C48C)),
   grateful('grateful', Icons.favorite_rounded, Color(0xFFFF2E7E)),
   excited('excited', Icons.auto_awesome_rounded, Color(0xFF8B3DFF)),
-  neutral('neutral', Icons.cloud_outlined, Color(0xFF64748B)),
   tired('tired', Icons.bedtime_rounded, Color(0xFF4F46E5)),
   anxious('anxious', Icons.air_rounded, Color(0xFFFF6D00)),
   sad('sad', Icons.water_drop_rounded, Color(0xFF1A1F2B)),
@@ -37,11 +37,11 @@ enum DiaryMood {
   String localizedLabel(BuildContext context) {
     final l = context.l10n;
     return switch (this) {
+      DiaryMood.neutral => l.moodNeutral,
       DiaryMood.joyful => l.moodJoyful,
       DiaryMood.calm => l.moodCalm,
       DiaryMood.grateful => l.moodGrateful,
       DiaryMood.excited => l.moodExcited,
-      DiaryMood.neutral => l.moodNeutral,
       DiaryMood.tired => l.moodTired,
       DiaryMood.anxious => l.moodAnxious,
       DiaryMood.sad => l.moodSad,

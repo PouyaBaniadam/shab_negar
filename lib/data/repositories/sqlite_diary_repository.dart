@@ -6,6 +6,8 @@ import '../../domain/repositories/i_diary_repository.dart';
 import '../local/database_helper.dart';
 
 class SqliteDiaryRepository implements IDiaryRepository {
+  static const int maxTagsPerEntry = 5;
+
   final DatabaseHelper _dbHelper;
 
   SqliteDiaryRepository(this._dbHelper);
@@ -31,6 +33,7 @@ class SqliteDiaryRepository implements IDiaryRepository {
         .map((t) => t.trim())
         .where((t) => t.isNotEmpty)
         .toSet()
+        .take(maxTagsPerEntry)
         .toList();
 
     await db.transaction((txn) async {
@@ -171,13 +174,18 @@ class SqliteDiaryRepository implements IDiaryRepository {
       );
     }
 
-    final result = <DiaryEntry>[];
-    for (final row in rows) {
-      final key = row['date_key'] as String;
-      final tags = await _getTagsForEntry(db, key);
-      result.add(_mapRowToEntry(row, tags));
-    }
-    return result;
+    if (rows.isEmpty) return const [];
+
+    final dateKeys = rows.map((r) => r['date_key'] as String).toList();
+    final tagsByDateKey = await _getTagsForEntriesBatch(db, dateKeys);
+
+    return [
+      for (final row in rows)
+        _mapRowToEntry(
+          row,
+          tagsByDateKey[row['date_key'] as String] ?? const [],
+        ),
+    ];
   }
 
   @override
@@ -228,6 +236,29 @@ class SqliteDiaryRepository implements IDiaryRepository {
       ORDER BY t.name ASC
     ''', [dateKey]);
     return rows.map((r) => r['name'] as String).toList();
+  }
+
+  Future<Map<String, List<String>>> _getTagsForEntriesBatch(
+    Database db,
+    List<String> dateKeys,
+  ) async {
+    if (dateKeys.isEmpty) return const {};
+    final placeholders = List.filled(dateKeys.length, '?').join(',');
+    final rows = await db.rawQuery('''
+      SELECT et.entry_date_key, t.name
+      FROM tags t
+      INNER JOIN entry_tags et ON t.id = et.tag_id
+      WHERE et.entry_date_key IN ($placeholders)
+      ORDER BY t.name ASC
+    ''', dateKeys);
+
+    final map = <String, List<String>>{};
+    for (final row in rows) {
+      final key = row['entry_date_key'] as String;
+      final tag = row['name'] as String;
+      (map[key] ??= <String>[]).add(tag);
+    }
+    return map;
   }
 
   DiaryEntry _mapRowToEntry(Map<String, Object?> row, List<String> tags) {

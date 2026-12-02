@@ -12,13 +12,11 @@ import '../../domain/models/media_attachment.dart';
 import '../../l10n/l10n_extension.dart';
 
 /// Siri-inspired reactive voice recorder bottom sheet where the luminous
-/// fluid aurora orb animates directly on and around the record button itself.
+/// fluid aurora orb animates directly on and around the record button itself
+/// with 120Hz frame-interpolated amplitude smoothing and bezier petals.
 class SiriVoiceRecorderSheet extends StatefulWidget {
   final String entryDateKey;
   final MediaVaultService vaultService;
-
-  /// When presented via `showLiquidGlassModalSheet`, skips wrapping an extra
-  /// nested glass box so the native liquid morphing sheet surface shines directly.
   final bool insideGlassSheet;
 
   const SiriVoiceRecorderSheet({
@@ -27,6 +25,9 @@ class SiriVoiceRecorderSheet extends StatefulWidget {
     required this.vaultService,
     this.insideGlassSheet = false,
   });
+
+  /// Kept for boot preloader compatibility in `main.dart`.
+  static Future<void> preload() async {}
 
   static Future<MediaAttachment?> show(
     BuildContext context, {
@@ -56,7 +57,11 @@ class _SiriVoiceRecorderSheetState extends State<SiriVoiceRecorderSheet>
   Timer? _durationTimer;
 
   bool _isRecording = false;
-  double _normalizedAmplitude = 0.0;
+  double _targetAmplitude = 0.0;
+  double _smoothAmplitude = 0.0;
+  double _smoothRecordBlend = 0.0;
+  double _lastAnimValue = 0.0;
+  double _continuousPhase = 0.0;
   Duration _elapsed = Duration.zero;
   ({String id, String relativePath, String fullPath})? _target;
 
@@ -66,15 +71,48 @@ class _SiriVoiceRecorderSheetState extends State<SiriVoiceRecorderSheet>
     _orbController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 3600),
-    )..repeat();
+    )
+      ..addListener(_onFrameTick)
+      ..repeat();
+  }
+
+  /// Interpolates amplitude and phase on every 60/120Hz display frame
+  /// so the orb never jumps or stutters between microphone samples.
+  void _onFrameTick() {
+    final curr = _orbController.value;
+    double delta = curr - _lastAnimValue;
+    if (delta < 0) delta += 1.0;
+    _lastAnimValue = curr;
+
+    final dt = (delta * 3.6).clamp(0.0, 0.05);
+
+    // Smoothly transition between idle (0.0) and recording (1.0).
+    final targetBlend = _isRecording ? 1.0 : 0.0;
+    _smoothRecordBlend +=
+        (targetBlend - _smoothRecordBlend) * (dt * 7.5).clamp(0.0, 1.0);
+
+    // Fast attack on voice peaks, silky liquid decay during silence.
+    final breathingFloor =
+        _isRecording ? 0.12 + 0.04 * math.sin(_continuousPhase * 2.0) : 0.0;
+    final effectiveTarget = math.max(_targetAmplitude, breathingFloor);
+    final speed = effectiveTarget > _smoothAmplitude ? 14.0 : 5.0;
+    _smoothAmplitude +=
+        (effectiveTarget - _smoothAmplitude) * (dt * speed).clamp(0.0, 1.0);
+
+    // Advance phase smoothly with voice energy so rotation never snaps.
+    final phaseRate =
+        1.0 + _smoothRecordBlend * (0.35 + _smoothAmplitude * 1.15);
+    _continuousPhase =
+        (_continuousPhase + delta * 2 * math.pi * phaseRate) % (math.pi * 2000);
   }
 
   @override
   void dispose() {
     _durationTimer?.cancel();
     _ampSub?.cancel();
-    _recorder.dispose();
+    _orbController.removeListener(_onFrameTick);
     _orbController.dispose();
+    _recorder.dispose();
     super.dispose();
   }
 
@@ -95,15 +133,10 @@ class _SiriVoiceRecorderSheetState extends State<SiriVoiceRecorderSheet>
     );
 
     _ampSub = _recorder
-        .onAmplitudeChanged(const Duration(milliseconds: 55))
+        .onAmplitudeChanged(const Duration(milliseconds: 35))
         .listen((amp) {
-      // Map dBFS (-55..0) into a lively, smooth 0.08..1.0 curve.
-      final norm = ((amp.current + 55) / 55).clamp(0.08, 1.0);
-      if (mounted) {
-        setState(() {
-          _normalizedAmplitude = _normalizedAmplitude * 0.42 + norm * 0.58;
-        });
-      }
+      // Map dBFS (-55..0) into a smooth 0.08..1.0 target curve.
+      _targetAmplitude = ((amp.current + 55.0) / 55.0).clamp(0.08, 1.0);
     });
 
     _durationTimer = Timer.periodic(const Duration(seconds: 1), (_) {
@@ -114,7 +147,7 @@ class _SiriVoiceRecorderSheetState extends State<SiriVoiceRecorderSheet>
 
     setState(() {
       _isRecording = true;
-      _normalizedAmplitude = 0.16;
+      _targetAmplitude = 0.16;
     });
   }
 
@@ -130,7 +163,7 @@ class _SiriVoiceRecorderSheetState extends State<SiriVoiceRecorderSheet>
       id: target.id,
       entryDateKey: widget.entryDateKey,
       relativePath: target.relativePath,
-      title: 'Voice Note ${_formatDuration(_elapsed)}',
+      title: MediaVaultService.formatTimestampTitle(),
       durationMs: _elapsed.inMilliseconds,
     );
 
@@ -225,18 +258,20 @@ class _SiriVoiceRecorderSheetState extends State<SiriVoiceRecorderSheet>
           ),
         ),
         const SizedBox(height: 10),
-        // Siri luminous orb centered directly on the elastic record button.
+        // Original Siri Luminous Orb centered directly on the glossy record button,
+        // now driven by 120Hz frame-interpolated amplitude & smooth bezier curves.
         SizedBox(
           width: 196,
           height: 196,
           child: AnimatedBuilder(
             animation: _orbController,
             builder: (_, __) {
-              final phase = _orbController.value * 2 * math.pi;
-              final energy = _isRecording ? _normalizedAmplitude : 0.0;
-              final buttonScale = _isRecording
-                  ? 1.0 + energy * 0.10
-                  : 1.0 + math.sin(phase) * 0.025;
+              final phase = _continuousPhase;
+              final energy = _smoothAmplitude;
+              final recBlend = _smoothRecordBlend;
+              final buttonScale = 1.0 +
+                  recBlend * (energy * 0.10) +
+                  (1.0 - recBlend) * (math.sin(phase) * 0.025);
 
               return Stack(
                 alignment: Alignment.center,
@@ -246,7 +281,7 @@ class _SiriVoiceRecorderSheetState extends State<SiriVoiceRecorderSheet>
                     painter: _SiriOrbPainter(
                       phase: phase,
                       energy: energy,
-                      isRecording: _isRecording,
+                      recordBlend: recBlend,
                       isLight: p.isLight,
                     ),
                   ),
@@ -254,8 +289,8 @@ class _SiriVoiceRecorderSheetState extends State<SiriVoiceRecorderSheet>
                     onTap: _toggleRecording,
                     borderRadius: BorderRadius.circular(999),
                     inflateOnPress: true,
-                    scaleDelta: 0.09,
-                    maxDragOffset: 6.0,
+                    scaleDelta: 0.08,
+                    maxDragOffset: 5.5,
                     child: Transform.scale(
                       scale: buttonScale,
                       child: Container(
@@ -266,17 +301,23 @@ class _SiriVoiceRecorderSheetState extends State<SiriVoiceRecorderSheet>
                           gradient: RadialGradient(
                             center: const Alignment(-0.32, -0.35),
                             radius: 0.95,
-                            colors: _isRecording
-                                ? const [
-                                    Color(0xFFFF6B8B),
-                                    Color(0xFFEC4899),
-                                    Color(0xFF7C3AED),
-                                  ]
-                                : const [
-                                    Color(0xFF38BDF8),
-                                    Color(0xFF6366F1),
-                                    Color(0xFF9333EA),
-                                  ],
+                            colors: [
+                              Color.lerp(
+                                const Color(0xFF38BDF8),
+                                const Color(0xFFFF6B8B),
+                                recBlend,
+                              )!,
+                              Color.lerp(
+                                const Color(0xFF6366F1),
+                                const Color(0xFFEC4899),
+                                recBlend,
+                              )!,
+                              Color.lerp(
+                                const Color(0xFF9333EA),
+                                const Color(0xFF7C3AED),
+                                recBlend,
+                              )!,
+                            ],
                           ),
                           border: Border.all(
                             color: Colors.white.withValues(alpha: 0.55),
@@ -284,21 +325,23 @@ class _SiriVoiceRecorderSheetState extends State<SiriVoiceRecorderSheet>
                           ),
                           boxShadow: [
                             BoxShadow(
-                              color: (_isRecording
-                                      ? const Color(0xFFEC4899)
-                                      : const Color(0xFF6366F1))
+                              color: Color.lerp(
+                                const Color(0xFF6366F1),
+                                const Color(0xFFEC4899),
+                                recBlend,
+                              )!
                                   .withValues(
-                                alpha: _isRecording ? 0.50 : 0.32,
+                                alpha: 0.32 + recBlend * 0.20,
                               ),
-                              blurRadius: _isRecording ? 24 : 14,
-                              spreadRadius: _isRecording ? 2 : 0,
+                              blurRadius: 14 + recBlend * 12,
+                              spreadRadius: recBlend * 2,
                             ),
                           ],
                         ),
                         child: Stack(
                           alignment: Alignment.center,
                           children: [
-                            // Subtle top specular highlight inside the orb core.
+                            // Subtle glass top highlight inside the orb core.
                             Positioned(
                               top: 7,
                               child: Container(
@@ -424,18 +467,18 @@ class _SiriVoiceRecorderSheetState extends State<SiriVoiceRecorderSheet>
   }
 }
 
-/// Renders Siri / Apple Intelligence inspired fluid aurora petals, reactive
-/// sonar rings, and a rotating iridescent halo tightly centered on the button.
+/// Renders Siri / Apple Intelligence inspired fluid aurora petals with smooth
+/// quadratic bezier curves, reactive sonar rings, and a rotating iridescent halo.
 class _SiriOrbPainter extends CustomPainter {
   final double phase;
   final double energy;
-  final bool isRecording;
+  final double recordBlend;
   final bool isLight;
 
   const _SiriOrbPainter({
     required this.phase,
     required this.energy,
-    required this.isRecording,
+    required this.recordBlend,
     required this.isLight,
   });
 
@@ -444,26 +487,22 @@ class _SiriOrbPainter extends CustomPainter {
     final center = Offset(size.width / 2, size.height / 2);
     const baseRadius = 42.0;
 
-    final palette = isRecording
-        ? const [
-            Color(0xFF38BDF8), // Electric Cyan
-            Color(0xFF818CF8), // Indigo
-            Color(0xFFE879F9), // Magenta
-            Color(0xFFFB7185), // Rose Coral
-          ]
-        : const [
-            Color(0xFF38BDF8),
-            Color(0xFF6366F1),
-            Color(0xFFA855F7),
-            Color(0xFFEC4899),
-          ];
+    final palette = [
+      const Color(0xFF38BDF8),
+      Color.lerp(
+          const Color(0xFF6366F1), const Color(0xFF818CF8), recordBlend)!,
+      Color.lerp(
+          const Color(0xFFA855F7), const Color(0xFFE879F9), recordBlend)!,
+      Color.lerp(
+          const Color(0xFFEC4899), const Color(0xFFFB7185), recordBlend)!,
+    ];
 
-    // 1. Expanding voice-reactive pulse ripples while recording.
-    if (isRecording) {
+    // 1. Expanding voice-reactive pulse ripples when recording.
+    if (recordBlend > 0.01) {
       for (int r = 0; r < 2; r++) {
         final t = ((phase / (2 * math.pi)) + r * 0.5) % 1.0;
         final rippleRadius = baseRadius + 4 + t * (42 + energy * 18);
-        final rippleAlpha = (1.0 - t) * (0.28 + energy * 0.25);
+        final rippleAlpha = (1.0 - t) * (0.28 + energy * 0.25) * recordBlend;
         final rippleColor = Color.lerp(palette[0], palette[2], t)!;
 
         final ripplePaint = Paint()
@@ -474,14 +513,15 @@ class _SiriOrbPainter extends CustomPainter {
       }
     }
 
-    // 2. Organic morphing fluid aurora blobs orbiting directly around the button.
-    final activeAmp = isRecording ? (0.26 + energy * 0.74) : 0.14;
+    // 2. Smooth bezier-curved fluid aurora blobs orbiting around the button.
+    final activeAmp = 0.14 + recordBlend * (0.12 + energy * 0.74);
     for (int i = 0; i < palette.length; i++) {
       final dir = i.isEven ? 1.0 : -1.0;
-      final angle = phase * dir * (1.0 + i * 0.22) + i * (math.pi / 2);
-      final orbitDist = isRecording
-          ? (6.0 + energy * 16.0) * (0.75 + 0.25 * math.sin(phase * 2 + i))
-          : 4.0 + 2.0 * math.sin(phase + i);
+      final angle = phase * dir * (0.85 + i * 0.18) + i * (math.pi / 2);
+      final idleOrbit = 4.0 + 2.0 * math.sin(phase + i);
+      final recOrbit =
+          (6.0 + energy * 15.0) * (0.75 + 0.25 * math.sin(phase * 1.5 + i));
+      final orbitDist = idleOrbit + (recOrbit - idleOrbit) * recordBlend;
 
       final blobCenter = Offset(
         center.dx + math.cos(angle) * orbitDist,
@@ -489,18 +529,19 @@ class _SiriOrbPainter extends CustomPainter {
       );
 
       final blobRadius =
-          baseRadius + (isRecording ? (16.0 + energy * 30.0) : 14.0) - i * 2.2;
+          baseRadius + 14.0 + recordBlend * (2.0 + energy * 28.0) - i * 2.2;
 
-      final blobPath = _buildOrganicBlobPath(
+      final wobble = 3.0 + recordBlend * (1.5 + energy * 10.5);
+      final blobPath = _buildSmoothOrganicBlobPath(
         center: blobCenter,
         radius: blobRadius,
-        wobble: isRecording ? (4.5 + energy * 11.5) : 3.0,
-        phase: phase * (dir * 1.4) + i * 1.5,
+        wobble: wobble,
+        phase: phase * (dir * 1.2) + i * 1.5,
         lobes: 3 + (i % 2),
       );
 
       final alpha =
-          (isLight ? 0.34 : 0.44) * activeAmp + (isRecording ? 0.18 : 0.12);
+          (isLight ? 0.34 : 0.44) * activeAmp + 0.12 + recordBlend * 0.06;
       final paint = Paint()
         ..shader = RadialGradient(
           colors: [
@@ -517,15 +558,15 @@ class _SiriOrbPainter extends CustomPainter {
     }
 
     // 3. Rotating iridescent Siri ring tightly framing the circular button.
-    final ringRadius = baseRadius + (isRecording ? 4.5 + energy * 5.0 : 3.5);
+    final ringRadius = baseRadius + 3.5 + recordBlend * (1.0 + energy * 4.5);
     final ringRect = Rect.fromCircle(center: center, radius: ringRadius);
     final ringPaint = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = isRecording ? (2.6 + energy * 1.6) : 2.0
+      ..strokeWidth = 2.0 + recordBlend * (0.6 + energy * 1.4)
       ..shader = SweepGradient(
         startAngle: 0,
         endAngle: math.pi * 2,
-        transform: GradientRotation(phase * (isRecording ? 2.2 : 1.0)),
+        transform: GradientRotation(phase * 1.15),
         colors: [
           palette[0].withValues(alpha: 0.90),
           palette[1].withValues(alpha: 0.85),
@@ -538,28 +579,44 @@ class _SiriOrbPainter extends CustomPainter {
     canvas.drawCircle(center, ringRadius, ringPaint);
   }
 
-  Path _buildOrganicBlobPath({
+  /// Builds a C1-continuous closed curve using midpoint quadratic bezier
+  /// segments so the organic lobes never show polygonal corners.
+  Path _buildSmoothOrganicBlobPath({
     required Offset center,
     required double radius,
     required double wobble,
     required double phase,
     required int lobes,
   }) {
-    const int steps = 48;
-    final path = Path();
-    for (int i = 0; i <= steps; i++) {
-      final theta = (i / steps) * math.pi * 2;
+    const int count = 36;
+    final pts = List<Offset>.generate(count, (i) {
+      final theta = (i / count) * math.pi * 2;
       final harmonic = math.sin(lobes * theta + phase) * 0.65 +
-          math.cos((lobes + 2) * theta - phase * 1.3) * 0.35;
+          math.cos((lobes + 2) * theta - phase * 1.25) * 0.35;
       final r = radius + wobble * harmonic;
-      final x = center.dx + math.cos(theta) * r;
-      final y = center.dy + math.sin(theta) * r;
-      if (i == 0) {
-        path.moveTo(x, y);
-      } else {
-        path.lineTo(x, y);
-      }
+      return Offset(
+        center.dx + math.cos(theta) * r,
+        center.dy + math.sin(theta) * r,
+      );
+    });
+
+    final path = Path();
+    final firstMid = Offset(
+      (pts[count - 1].dx + pts[0].dx) * 0.5,
+      (pts[count - 1].dy + pts[0].dy) * 0.5,
+    );
+    path.moveTo(firstMid.dx, firstMid.dy);
+
+    for (int i = 0; i < count; i++) {
+      final curr = pts[i];
+      final next = pts[(i + 1) % count];
+      final mid = Offset(
+        (curr.dx + next.dx) * 0.5,
+        (curr.dy + next.dy) * 0.5,
+      );
+      path.quadraticBezierTo(curr.dx, curr.dy, mid.dx, mid.dy);
     }
+
     path.close();
     return path;
   }
@@ -568,6 +625,6 @@ class _SiriOrbPainter extends CustomPainter {
   bool shouldRepaint(covariant _SiriOrbPainter old) =>
       old.phase != phase ||
       old.energy != energy ||
-      old.isRecording != isRecording ||
+      old.recordBlend != recordBlend ||
       old.isLight != isLight;
 }

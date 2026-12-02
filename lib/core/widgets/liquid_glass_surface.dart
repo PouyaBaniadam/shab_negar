@@ -26,7 +26,7 @@ class _GlassScopeMarker extends InheritedWidget {
 }
 
 /// Shared floating glass scope wiring `GlassBackdropGroup` and a single
-/// `AdaptiveLiquidGlassLayer` for iOS 27 headers, toolbars, and docks.
+/// `AdaptiveLiquidGlassLayer` so headers, toolbars, and docks cost only 1 pass.
 class LiquidGlassScope extends StatelessWidget {
   final Widget child;
   final GlassVariant variant;
@@ -37,7 +37,7 @@ class LiquidGlassScope extends StatelessWidget {
     super.key,
     required this.child,
     this.variant = GlassVariant.regular,
-    this.quality = GlassQuality.premium,
+    this.quality = GlassQuality.standard,
     this.useBackdropGroup = true,
   });
 
@@ -82,7 +82,7 @@ class LiquidGlassPillGroup extends StatelessWidget {
     required this.child,
     this.blend = 14.0,
     this.variant = GlassVariant.regular,
-    this.quality = GlassQuality.premium,
+    this.quality = GlassQuality.standard,
     this.useBackdropGroup = true,
     this.padding = const EdgeInsets.all(5),
   });
@@ -100,10 +100,9 @@ class LiquidGlassPillGroup extends StatelessWidget {
   }
 }
 
-/// Reusable Liquid Glass surface supporting iOS 27's three-tier optical hierarchy:
-/// - Default (`chrome`): Multi-pass `GlassQuality.premium` floating lenses.
-/// - `.hero`: Single-pass `GlassQuality.standard` meniscus glass for focal cards.
-/// - `.card`: Ultra-smooth translucent frosted specular cards for scrolling lists & editors.
+/// Reusable Liquid Glass surface engineered for 120Hz frame budgets:
+/// - Default (`chrome`): Lightweight single-pass refractive glass sharing parent scope.
+/// - `.card` / `.hero`: Zero-shader frosted specular surfaces for cards, calendar, and chips.
 /// - `.grouped`: Vibrancy pill controls seated inside a shared glass platter.
 class LiquidGlassSurface extends StatelessWidget {
   final Widget child;
@@ -119,8 +118,7 @@ class LiquidGlassSurface extends StatelessWidget {
   final bool stretchOnTouch;
   final bool inflateOnTouch;
 
-  /// Avoids nested shader passes when placed inside another glass platter
-  /// (e.g. grouped buttons inside a pill bar or inline media embeds inside a card).
+  /// Avoids nested shader passes when placed inside another glass platter.
   final bool isNested;
 
   /// False for overlapping modal dialogs/sheets so they opt out of parent backdrop groups.
@@ -135,7 +133,7 @@ class LiquidGlassSurface extends StatelessWidget {
     this.margin,
     this.tintOverride,
     this.variant = GlassVariant.regular,
-    this.quality = GlassQuality.premium,
+    this.quality = GlassQuality.standard,
     this.tier = GlassSurfaceTier.chrome,
     this.onTap,
     this.stretchOnTouch = false,
@@ -154,7 +152,7 @@ class LiquidGlassSurface extends StatelessWidget {
     this.margin,
     this.tintOverride,
     this.variant = GlassVariant.regular,
-    this.quality = GlassQuality.premium,
+    this.quality = GlassQuality.standard,
     this.onTap,
     this.stretchOnTouch = true,
     this.inflateOnTouch = true,
@@ -180,7 +178,7 @@ class LiquidGlassSurface extends StatelessWidget {
         isNested = false,
         useBackdropGroup = true;
 
-  /// Single-pass meniscus glass for standalone hero focal cards (e.g. Calendar).
+  /// Zero-shader frosted specular surface for focal cards & chips (Calendar, tags).
   const LiquidGlassSurface.hero({
     super.key,
     required this.child,
@@ -210,24 +208,24 @@ class LiquidGlassSurface extends StatelessWidget {
     Widget surface;
     if (isNested) {
       surface = _buildNestedVibrancySurface(p, radius, content);
-    } else if (tier == GlassSurfaceTier.card) {
+    } else if (tier == GlassSurfaceTier.card || tier == GlassSurfaceTier.hero) {
       surface = _buildFrostedCardSurface(p, radius, content);
     } else {
       surface = _buildRefractiveGlassSurface(context, p, radius, content);
     }
 
     if (onTap != null) {
+      final isCardLike =
+          tier == GlassSurfaceTier.card || tier == GlassSurfaceTier.hero;
       final useElastic = stretchOnTouch || inflateOnTouch;
       surface = LiquidSpringInteraction(
         onTap: onTap,
         borderRadius: radius,
-        inflateOnPress: inflateOnTouch && tier != GlassSurfaceTier.card,
+        inflateOnPress: inflateOnTouch && !isCardLike,
         scaleDelta: useElastic
-            ? (tier == GlassSurfaceTier.card
-                ? -0.018
-                : (inflateOnTouch ? 0.052 : -0.025))
+            ? (isCardLike ? -0.018 : (inflateOnTouch ? 0.052 : -0.025))
             : -0.015,
-        maxDragOffset: tier == GlassSurfaceTier.card ? 2.5 : 5.5,
+        maxDragOffset: isCardLike ? 2.5 : 5.5,
         child: surface,
       );
     }
@@ -246,12 +244,12 @@ class LiquidGlassSurface extends StatelessWidget {
   ) {
     final baseTint = tintOverride;
     final bgColor = baseTint != null
-        ? baseTint.withValues(alpha: p.isLight ? 0.20 : 0.26)
+        ? baseTint.withValues(alpha: p.isLight ? 0.22 : 0.28)
         : (p.isLight
             ? Colors.white.withValues(alpha: 0.34)
             : Colors.white.withValues(alpha: 0.11));
     final borderColor = baseTint != null
-        ? baseTint.withValues(alpha: p.isLight ? 0.42 : 0.50)
+        ? baseTint.withValues(alpha: p.isLight ? 0.48 : 0.55)
         : (p.isLight
             ? Colors.white.withValues(alpha: 0.72)
             : Colors.white.withValues(alpha: 0.22));
@@ -285,41 +283,41 @@ class LiquidGlassSurface extends StatelessWidget {
     Widget content,
   ) {
     final baseSurface = p.isLight
-        ? Colors.white.withValues(alpha: 0.72)
-        : const Color(0xFF141B2D).withValues(alpha: 0.68);
+        ? Colors.white.withValues(alpha: 0.74)
+        : const Color(0xFF141B2D).withValues(alpha: 0.70);
     final tintedTop = tintOverride != null
         ? Color.alphaBlend(
-            tintOverride!.withValues(alpha: p.isLight ? 0.12 : 0.18),
+            tintOverride!.withValues(alpha: p.isLight ? 0.14 : 0.22),
             baseSurface,
           )
         : baseSurface;
     final tintedBottom = tintOverride != null
         ? Color.alphaBlend(
-            tintOverride!.withValues(alpha: p.isLight ? 0.05 : 0.09),
+            tintOverride!.withValues(alpha: p.isLight ? 0.06 : 0.11),
             baseSurface,
           )
         : (p.isLight
-            ? Colors.white.withValues(alpha: 0.62)
-            : const Color(0xFF101625).withValues(alpha: 0.62));
+            ? Colors.white.withValues(alpha: 0.64)
+            : const Color(0xFF101625).withValues(alpha: 0.64));
 
     final rimColor = tintOverride != null
         ? Color.lerp(
-            p.isLight ? Colors.white : Colors.white.withValues(alpha: 0.28),
+            p.isLight ? Colors.white : Colors.white.withValues(alpha: 0.30),
             tintOverride!,
-            0.28,
+            0.35,
           )!
         : (p.isLight
             ? Colors.white.withValues(alpha: 0.85)
-            : Colors.white.withValues(alpha: 0.16));
+            : Colors.white.withValues(alpha: 0.17));
 
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: radius,
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: p.isLight ? 0.06 : 0.26),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
+            color: Colors.black.withValues(alpha: p.isLight ? 0.06 : 0.24),
+            blurRadius: 18,
+            offset: const Offset(0, 7),
             spreadRadius: -4,
           ),
         ],
@@ -350,36 +348,48 @@ class LiquidGlassSurface extends StatelessWidget {
   ) {
     final scope = _GlassScopeMarker.maybeOf(context);
     final isModal = !useBackdropGroup;
-    final needsOwnLayer = isModal ||
-        scope == null ||
-        tintOverride != null ||
-        variant != scope.variant ||
-        tier == GlassSurfaceTier.hero;
+
+    // Share the parent AdaptiveLiquidGlassLayer whenever inside a scope!
+    // Tints are applied via an inner translucent wash rather than spawning
+    // a separate full-screen framebuffer copy per button.
+    final needsOwnLayer = isModal || scope == null;
 
     final shape = isCircular
         ? const LiquidOval()
         : LiquidRoundedSuperellipse(borderRadius: borderRadius);
 
-    final effectiveQuality =
-        tier == GlassSurfaceTier.hero ? quality : (scope?.quality ?? quality);
+    final effectiveQuality = scope?.quality ?? quality;
 
-    final settings = DiaryGlassTheme.optionalSettingsFor(
-      context,
-      variant: variant,
-      tint: tintOverride,
-      isModal: isModal,
-    );
+    final settings = needsOwnLayer
+        ? DiaryGlassTheme.optionalSettingsFor(
+            context,
+            variant: variant,
+            tint: tintOverride,
+            isModal: isModal,
+          )
+        : null;
+
+    final tintWash = (!needsOwnLayer && tintOverride != null)
+        ? tintOverride!.withValues(alpha: p.isLight ? 0.18 : 0.24)
+        : null;
 
     final rimmedContent = DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: radius,
+        color: tintWash,
         border: Border.all(
-          color: Colors.white.withValues(
-            alpha: p.isLight
-                ? (variant == GlassVariant.clear ? 0.65 : 0.55)
-                : (variant == GlassVariant.clear ? 0.24 : 0.18),
-          ),
-          width: 0.75,
+          color: tintOverride != null
+              ? Color.lerp(
+                  Colors.white.withValues(alpha: p.isLight ? 0.65 : 0.24),
+                  tintOverride!,
+                  0.35,
+                )!
+              : Colors.white.withValues(
+                  alpha: p.isLight
+                      ? (variant == GlassVariant.clear ? 0.65 : 0.55)
+                      : (variant == GlassVariant.clear ? 0.24 : 0.18),
+                ),
+          width: 0.8,
         ),
       ),
       child: content,
@@ -409,11 +419,11 @@ class LiquidGlassSurface extends StatelessWidget {
           BoxShadow(
             color: (tintOverride ?? Colors.black).withValues(
               alpha: p.isLight
-                  ? (tintOverride != null ? 0.16 : 0.08)
-                  : (tintOverride != null ? 0.28 : 0.30),
+                  ? (tintOverride != null ? 0.14 : 0.07)
+                  : (tintOverride != null ? 0.24 : 0.26),
             ),
-            blurRadius: isModal ? 30 : 18,
-            offset: Offset(0, isModal ? 14 : 6),
+            blurRadius: isModal ? 26 : 14,
+            offset: Offset(0, isModal ? 12 : 5),
             spreadRadius: -3,
           ),
         ],

@@ -25,6 +25,7 @@ import '../diary/diary_detail_screen.dart';
 import '../markdown/diary_media_syntax.dart';
 import 'widgets/backup_options_sheet.dart';
 import 'widgets/jalali_calendar_card.dart';
+import 'widgets/tag_explorer_sheet.dart';
 
 class HomeScreen extends StatefulWidget {
   final AppPreferencesService prefsService;
@@ -54,6 +55,7 @@ class _HomeScreenState extends State<HomeScreen> {
   DateTime _focusedDate = DateTime.now();
   Map<String, DiaryMood?> _monthIndicators = {};
   List<DiaryEntry> _recentEntries = [];
+  List<String> _allTags = [];
   String? _activeTagFilter;
   bool? _lastIsPersian;
   bool _isExportingBackup = false;
@@ -107,17 +109,42 @@ class _HomeScreenState extends State<HomeScreen> {
 
     final indicators =
         await widget.repository.getMonthEntryIndicators(start, end);
+    final allTags = await widget.repository.getAllTags();
+
+    // Clear active tag filter if that tag no longer exists on any entry.
+    if (_activeTagFilter != null && !allTags.contains(_activeTagFilter)) {
+      _activeTagFilter = null;
+    }
+
+    // When filtering by a tag, return all matching days without the 20-item limit.
     final entries = await widget.repository.getAllEntries(
       tagFilter: _activeTagFilter,
-      limit: _recentLimit,
+      limit: _activeTagFilter == null ? _recentLimit : null,
     );
 
     if (mounted) {
       setState(() {
         _monthIndicators = indicators;
+        _allTags = allTags;
         _recentEntries = entries;
       });
     }
+  }
+
+  Future<void> _openTagExplorer({
+    String? initialTag,
+    dynamic morphAnchor,
+  }) async {
+    if (_allTags.isEmpty) return;
+    final chosenDateKey = await TagExplorerSheet.show(
+      context,
+      repository: widget.repository,
+      allTags: _allTags,
+      initialSelectedTag: initialTag ?? _activeTagFilter,
+      morphFrom: morphAnchor,
+    );
+    if (chosenDateKey == null || !mounted) return;
+    await _openDay(chosenDateKey);
   }
 
   Future<void> _openDateWheelPicker() async {
@@ -295,6 +322,110 @@ class _HomeScreenState extends State<HomeScreen> {
     return true;
   }
 
+  Widget _buildTagsBar(BuildContext context, DiaryPalette p, dynamic l) {
+    final tagCountStr = context.isPersian
+        ? DiaryDateKey.toPersianDigits('${_allTags.length}')
+        : '${_allTags.length}';
+
+    return SizedBox(
+      height: 42,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        clipBehavior: Clip.none,
+        physics: const BouncingScrollPhysics(
+          parent: AlwaysScrollableScrollPhysics(),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        children: [
+          // Morphed Tag Explorer trigger button showing total tag count.
+          GlassMorphTrigger(
+            builder: (_, anchor) => LiquidGlassSurface.card(
+              borderRadius: 16,
+              tintOverride: p.accent,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              stretchOnTouch: true,
+              onTap: () => _openTagExplorer(morphAnchor: anchor),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.tag_rounded, size: 16, color: p.accent),
+                  const SizedBox(width: 5),
+                  Text(
+                    l.tagsLabel,
+                    style: TextStyle(
+                      color: p.ink,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 1.5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: p.accent.withValues(alpha: 0.20),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      tagCountStr,
+                      style: TextStyle(
+                        color: p.accent,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          for (int i = 0; i < _allTags.length; i++) ...[
+            if (i > 0) const SizedBox(width: 8),
+            Builder(
+              builder: (_) {
+                final tag = _allTags[i];
+                final active = _activeTagFilter == tag;
+                return LiquidGlassSurface.card(
+                  borderRadius: 16,
+                  tintOverride: active ? p.accent : null,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  stretchOnTouch: true,
+                  onTap: () {
+                    setState(() {
+                      _activeTagFilter = active ? null : tag;
+                    });
+                    _refresh();
+                  },
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        '#$tag',
+                        style: TextStyle(
+                          color: active ? p.accent : p.ink,
+                          fontSize: 12.5,
+                          fontWeight:
+                              active ? FontWeight.w700 : FontWeight.w500,
+                        ),
+                      ),
+                      if (active) ...[
+                        const SizedBox(width: 5),
+                        Icon(Icons.close_rounded, size: 13.5, color: p.accent),
+                      ],
+                    ],
+                  ),
+                );
+              },
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
@@ -308,9 +439,6 @@ class _HomeScreenState extends State<HomeScreen> {
           fit: StackFit.expand,
           children: [
             const AmbientGlassBackdrop(),
-
-// Full-bleed scroll surface passing underneath floating iOS 27 chrome
-// so cards and calendar visibly refract through the top bar & FAB orb.
             CustomScrollView(
               physics: const BouncingScrollPhysics(
                 parent: AlwaysScrollableScrollPhysics(),
@@ -331,19 +459,33 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ),
                 ),
+
+                // Dedicated interactive Tags bar right below the calendar.
+                if (_allTags.isNotEmpty)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 14),
+                      child: _buildTagsBar(context, p, l),
+                    ),
+                  ),
+
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
+                    padding: const EdgeInsets.fromLTRB(20, 18, 20, 10),
                     child: Row(
                       children: [
                         Icon(
-                          Icons.history_rounded,
+                          _activeTagFilter != null
+                              ? Icons.tag_rounded
+                              : Icons.history_rounded,
                           size: 18,
                           color: p.accent,
                         ),
                         const SizedBox(width: 7),
                         Text(
-                          l.recentEditsTitle,
+                          _activeTagFilter != null
+                              ? l.filterByTag(_activeTagFilter!)
+                              : l.recentEditsTitle,
                           style: TextStyle(
                             color: p.ink,
                             fontSize: 14.5,
@@ -376,7 +518,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                         const Spacer(),
                         if (_activeTagFilter != null)
-                          LiquidGlassSurface(
+                          LiquidGlassSurface.card(
                             borderRadius: 14,
                             tintOverride: p.accent,
                             padding: const EdgeInsets.symmetric(
@@ -392,18 +534,18 @@ class _HomeScreenState extends State<HomeScreen> {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Text(
-                                  '#$_activeTagFilter',
+                                  l.clearFilter,
                                   style: TextStyle(
-                                    color: p.ink,
+                                    color: p.accent,
                                     fontSize: 12,
-                                    fontWeight: FontWeight.w600,
+                                    fontWeight: FontWeight.w700,
                                   ),
                                 ),
                                 const SizedBox(width: 4),
                                 Icon(
                                   Icons.close_rounded,
                                   size: 14,
-                                  color: p.ink,
+                                  color: p.accent,
                                 ),
                               ],
                             ),
@@ -467,17 +609,21 @@ class _HomeScreenState extends State<HomeScreen> {
                               ),
                             ),
                             child: Icon(
-                              Icons.delete_outline_rounded,
+                              CupertinoIcons.trash,
                               color: p.danger,
                               size: 24,
                             ),
                           ),
                           child: _RecentEntryCard(
                             entry: entry,
+                            activeTagFilter: _activeTagFilter,
                             onTap: () => _openDay(entry.dateKey),
                             onDeleteTap: () => _confirmAndDeleteEntry(entry),
                             onTagTap: (tag) {
-                              setState(() => _activeTagFilter = tag);
+                              setState(() {
+                                _activeTagFilter =
+                                    _activeTagFilter == tag ? null : tag;
+                              });
                               _refresh();
                             },
                           ),
@@ -487,8 +633,6 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
               ],
             ),
-
-// Soft top & bottom progressive edge veils behind floating glass bars.
             Positioned(
               top: 0,
               left: 0,
@@ -507,14 +651,12 @@ class _HomeScreenState extends State<HomeScreen> {
                 height: bottomInset + 84,
               ),
             ),
-
-// Floating premium iOS 27 top header bar sharing one backdrop group.
             Positioned(
               top: topInset + 10,
               left: 16,
               right: 16,
               child: LiquidGlassScope(
-                quality: GlassQuality.premium,
+                quality: GlassQuality.standard,
                 child: Row(
                   children: [
                     LiquidGlassSurface(
@@ -634,15 +776,13 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
             ),
-
-// Floating clear crystal compose orb with elastic droplet physics.
             PositionedDirectional(
               bottom: bottomInset + 22,
               end: 20,
               child: LiquidGlassSurface(
                 isCircular: true,
                 variant: GlassVariant.clear,
-                quality: GlassQuality.premium,
+                quality: GlassQuality.standard,
                 tintOverride: p.accent,
                 stretchOnTouch: true,
                 inflateOnTouch: true,
@@ -662,12 +802,14 @@ class _HomeScreenState extends State<HomeScreen> {
 
 class _RecentEntryCard extends StatelessWidget {
   final DiaryEntry entry;
+  final String? activeTagFilter;
   final VoidCallback onTap;
   final VoidCallback onDeleteTap;
   final ValueChanged<String> onTagTap;
 
   const _RecentEntryCard({
     required this.entry,
+    required this.activeTagFilter,
     required this.onTap,
     required this.onDeleteTap,
     required this.onTagTap,
@@ -783,22 +925,6 @@ class _RecentEntryCard extends StatelessWidget {
                           ),
                         ),
                       const SizedBox(width: 4),
-                      LiquidSpringInteraction(
-                        onTap: onDeleteTap,
-                        borderRadius: BorderRadius.circular(10),
-                        maxDragOffset: 2.5,
-                        child: Tooltip(
-                          message: l.deleteDayTooltip,
-                          child: Padding(
-                            padding: const EdgeInsets.all(4),
-                            child: Icon(
-                              Icons.delete_outline_rounded,
-                              size: 17,
-                              color: p.danger.withValues(alpha: 0.85),
-                            ),
-                          ),
-                        ),
-                      ),
                     ],
                   ),
                   if (entry.title.isNotEmpty) ...[
@@ -834,28 +960,43 @@ class _RecentEntryCard extends StatelessWidget {
                       runSpacing: 4,
                       children: [
                         for (final tag in entry.tags)
-                          LiquidSpringInteraction(
-                            onTap: () => onTagTap(tag),
-                            borderRadius: BorderRadius.circular(8),
-                            maxDragOffset: 2.0,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: p.accent.withValues(alpha: 0.14),
+                          Builder(
+                            builder: (_) {
+                              final isSelected = activeTagFilter == tag;
+                              return LiquidSpringInteraction(
+                                onTap: () => onTagTap(tag),
                                 borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                '#$tag',
-                                style: TextStyle(
-                                  color: p.accent,
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w600,
+                                maxDragOffset: 2.0,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: p.accent.withValues(
+                                      alpha: isSelected ? 0.26 : 0.14,
+                                    ),
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: isSelected
+                                        ? Border.all(
+                                            color: p.accent,
+                                            width: 1.0,
+                                          )
+                                        : null,
+                                  ),
+                                  child: Text(
+                                    '#$tag',
+                                    style: TextStyle(
+                                      color: p.accent,
+                                      fontSize: 11.5,
+                                      fontWeight: isSelected
+                                          ? FontWeight.w700
+                                          : FontWeight.w600,
+                                    ),
+                                  ),
                                 ),
-                              ),
-                            ),
+                              );
+                            },
                           ),
                       ],
                     ),

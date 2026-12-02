@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_quill/flutter_quill.dart' as quill;
@@ -126,7 +127,7 @@ class DiaryAlertEmbedBuilder extends quill.EmbedBuilder {
                                     );
                                   },
                                   icon: Icon(
-                                    Icons.delete_outline_rounded,
+                                    CupertinoIcons.trash,
                                     size: 18,
                                     color: p.danger,
                                   ),
