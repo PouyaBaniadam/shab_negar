@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter_quill/flutter_quill.dart' as quill;
 import 'package:flutter_quill/quill_delta.dart' as quill_delta;
 import '../../domain/models/media_attachment.dart';
@@ -91,6 +92,133 @@ class DiaryDocumentCodec {
       type: (map['type'] ?? 'NOTE').toString().toUpperCase(),
       body: (map['body'] ?? '').toString(),
     );
+  }
+
+  /// Finds the true Delta offset of a custom embed inside [document],
+  /// bypassing flutter_quill's `node.documentOffset == 0` bug on Embeds.
+  static ({
+    int offset,
+    bool prevIsNewline,
+    bool nextIsNewline,
+    int docLength,
+  })? findCustomEmbed(
+    quill.Document document, {
+    required String embedKey,
+    required bool Function(dynamic payload) matches,
+  }) {
+    final ops = document.toDelta().toList();
+    final docLen = document.length;
+
+    int offset = 0;
+    String? prevChar;
+
+    for (int i = 0; i < ops.length; i++) {
+      final op = ops[i];
+      if (!op.isInsert) continue;
+      final data = op.data;
+
+      if (data is String) {
+        if (data.isNotEmpty) {
+          prevChar = data[data.length - 1];
+        }
+        offset += data.length;
+        continue;
+      }
+
+      if (data is Map) {
+        dynamic customData = data['custom'] ?? data;
+        if (customData is String) {
+          try {
+            customData = jsonDecode(customData);
+          } catch (_) {}
+        }
+
+        if (customData is Map &&
+            customData.containsKey(embedKey) &&
+            matches(customData[embedKey])) {
+          bool nextIsNewline = false;
+          for (int j = i + 1; j < ops.length; j++) {
+            final nextOp = ops[j];
+            if (!nextOp.isInsert) continue;
+            if (nextOp.data is String) {
+              final nextStr = nextOp.data as String;
+              if (nextStr.isNotEmpty) {
+                nextIsNewline = nextStr[0] == '\n';
+                break;
+              }
+            } else {
+              break;
+            }
+          }
+          return (
+            offset: offset,
+            prevIsNewline: prevChar == '\n',
+            nextIsNewline: nextIsNewline,
+            docLength: docLen,
+          );
+        }
+
+        prevChar = null;
+        offset += 1;
+      }
+    }
+
+    return null;
+  }
+
+  /// Deletes the matching custom embed (and its dedicated line newline if safe).
+  static bool removeCustomEmbed(
+    quill.QuillController controller, {
+    required String embedKey,
+    required bool Function(dynamic payload) matches,
+  }) {
+    final found = findCustomEmbed(
+      controller.document,
+      embedKey: embedKey,
+      matches: matches,
+    );
+    if (found == null) return false;
+
+    final canDropLineNewline = found.nextIsNewline &&
+        ((found.offset == 0 && found.offset + 2 < found.docLength) ||
+            (found.offset > 0 && found.prevIsNewline));
+    final deleteLen = canDropLineNewline ? 2 : 1;
+    final remainingLen =
+        (found.docLength - deleteLen).clamp(1, found.docLength);
+    final nextCaret = found.offset.clamp(0, remainingLen - 1);
+
+    controller.replaceText(
+      found.offset,
+      deleteLen,
+      '',
+      TextSelection.collapsed(offset: nextCaret),
+    );
+    return true;
+  }
+
+  /// Replaces the matching custom embed's payload at its true document offset.
+  static bool replaceCustomEmbed(
+    quill.QuillController controller, {
+    required String embedKey,
+    required bool Function(dynamic payload) matches,
+    required String newPayload,
+  }) {
+    final found = findCustomEmbed(
+      controller.document,
+      embedKey: embedKey,
+      matches: matches,
+    );
+    if (found == null) return false;
+
+    controller.replaceText(
+      found.offset,
+      1,
+      quill.BlockEmbed.custom(quill.CustomBlockEmbed(embedKey, newPayload)),
+      TextSelection.collapsed(
+        offset: (found.offset + 1).clamp(0, controller.document.length),
+      ),
+    );
+    return true;
   }
 
   /// Converts a Quill Document into portable Markdown.
@@ -282,7 +410,6 @@ class DiaryDocumentCodec {
       final line = rawLines[i];
       final lineTrimmed = line.trim();
 
-      // GitHub Alert block -> interactive visual DiaryAlertEmbed.
       final alertMatch =
           GithubAlertSyntax.startPattern.firstMatch(line.trimLeft());
       if (alertMatch != null) {

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_quill/flutter_quill.dart' as quill;
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import '../../core/theme/diary_palette.dart';
 import '../../core/widgets/liquid_glass_surface.dart';
+import '../../core/widgets/liquid_spring_interaction.dart';
 import '../../l10n/l10n_extension.dart';
 import '../markdown/diary_media_syntax.dart';
 import 'diary_alert_embed.dart';
@@ -119,11 +121,17 @@ class _DiaryEditorToolbarState extends State<DiaryEditorToolbar> {
     _restoreFocus();
   }
 
-  Future<void> _openColorPickerDialog(String? currentHex) async {
+  Future<void> _openColorPickerSheet(
+    String? currentHex,
+    dynamic morphAnchor,
+  ) async {
     _ensureValidSelection();
-    final selected = await showDialog<({String? hex, bool reset})>(
+    final selected =
+        await showLiquidGlassModalSheet<({String? hex, bool reset})>(
       context: context,
-      builder: (_) => _GlassColorPickerDialog(
+      morphFrom: morphAnchor,
+      detents: const {GlassSheetDetent.fitted},
+      builder: (_) => _GlassColorPickerSheetBody(
         hexOptions: _paletteHexColors,
         activeHex: DiaryColorUtils.normalizeHex(currentHex),
       ),
@@ -143,9 +151,15 @@ class _DiaryEditorToolbarState extends State<DiaryEditorToolbar> {
     _restoreFocus();
   }
 
-  Future<void> _openGithubAlertDialog() async {
+  Future<void> _openGithubAlertSheet(dynamic morphAnchor) async {
     _ensureValidSelection();
-    final result = await DiaryAlertDialog.show(context);
+    final result =
+        await showLiquidGlassModalSheet<({String type, String body})>(
+      context: context,
+      morphFrom: morphAnchor,
+      detents: const {GlassSheetDetent.fitted},
+      builder: (_) => const DiaryAlertSheetBody(),
+    );
     if (result == null || !mounted) return;
     DiaryRichEditor.insertAlertEmbed(
       widget.controller,
@@ -154,7 +168,7 @@ class _DiaryEditorToolbarState extends State<DiaryEditorToolbar> {
     );
   }
 
-  Future<void> _openLinkDialog() async {
+  Future<void> _openLinkSheet(dynamic morphAnchor) async {
     _ensureValidSelection();
     final c = widget.controller;
     final sel = c.selection;
@@ -165,9 +179,12 @@ class _DiaryEditorToolbarState extends State<DiaryEditorToolbar> {
     final existingUrl =
         c.getSelectionStyle().attributes['link']?.value?.toString() ?? '';
 
-    final result = await showDialog<({String text, String url, bool remove})>(
+    final result = await showLiquidGlassModalSheet<
+        ({String text, String url, bool remove})>(
       context: context,
-      builder: (_) => _GlassLinkDialog(
+      morphFrom: morphAnchor,
+      detents: const {GlassSheetDetent.fitted},
+      builder: (_) => _GlassLinkSheetBody(
         initialText: selectedText,
         initialUrl: existingUrl,
       ),
@@ -280,10 +297,12 @@ class _DiaryEditorToolbarState extends State<DiaryEditorToolbar> {
             selected: styles.containsKey('strike'),
             onTap: () => _toggle(quill.Attribute.strikeThrough),
           ),
-          _ColorFormatButton(
-            tooltip: l.toolbarTextColor,
-            activeColor: activeColor,
-            onTap: () => _openColorPickerDialog(activeColorHex),
+          GlassMorphTrigger(
+            builder: (_, anchor) => _ColorFormatButton(
+              tooltip: l.toolbarTextColor,
+              activeColor: activeColor,
+              onTap: () => _openColorPickerSheet(activeColorHex, anchor),
+            ),
           ),
           _ToolbarSeparator(color: p.divider),
 
@@ -347,11 +366,13 @@ class _DiaryEditorToolbarState extends State<DiaryEditorToolbar> {
           ),
           _ToolbarSeparator(color: p.divider),
 
-          // 5. Blocks & Insertions.
-          _FormatButton(
-            icon: Icons.notification_important_outlined,
-            tooltip: l.toolbarGithubAlert,
-            onTap: _openGithubAlertDialog,
+          // 5. Blocks & Insertions with droplet sheet morphs.
+          GlassMorphTrigger(
+            builder: (_, anchor) => _FormatButton(
+              icon: Icons.notification_important_outlined,
+              tooltip: l.toolbarGithubAlert,
+              onTap: () => _openGithubAlertSheet(anchor),
+            ),
           ),
           _FormatButton(
             icon: Icons.format_quote_rounded,
@@ -367,11 +388,13 @@ class _DiaryEditorToolbarState extends State<DiaryEditorToolbar> {
               _restoreFocus();
             },
           ),
-          _FormatButton(
-            icon: Icons.link_rounded,
-            tooltip: l.toolbarInsertLink,
-            selected: styles.containsKey('link'),
-            onTap: _openLinkDialog,
+          GlassMorphTrigger(
+            builder: (_, anchor) => _FormatButton(
+              icon: Icons.link_rounded,
+              tooltip: l.toolbarInsertLink,
+              selected: styles.containsKey('link'),
+              onTap: () => _openLinkSheet(anchor),
+            ),
           ),
           _FormatButton(
             icon: Icons.terminal_rounded,
@@ -425,46 +448,46 @@ class _ColorFormatButton extends StatelessWidget {
 
     return Tooltip(
       message: tooltip,
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(10),
-          onTap: onTap,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 160),
-            height: 34,
-            width: 36,
-            margin: const EdgeInsets.symmetric(horizontal: 2),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(10),
+      child: LiquidSpringInteraction(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(11),
+        inflateOnPress: true,
+        scaleDelta: 0.08,
+        maxDragOffset: 3.0,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          height: 34,
+          width: 36,
+          margin: const EdgeInsets.symmetric(horizontal: 2),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(11),
+            color: isSelected
+                ? indicator.withValues(alpha: p.isLight ? 0.16 : 0.26)
+                : Colors.transparent,
+            border: Border.all(
               color: isSelected
-                  ? indicator.withValues(alpha: p.isLight ? 0.16 : 0.24)
+                  ? indicator.withValues(alpha: 0.6)
                   : Colors.transparent,
-              border: Border.all(
-                color: isSelected
-                    ? indicator.withValues(alpha: 0.6)
-                    : Colors.transparent,
+            ),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                Icons.format_color_text_rounded,
+                size: 16,
+                color: isSelected ? indicator : p.ink,
               ),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  Icons.format_color_text_rounded,
-                  size: 16,
-                  color: isSelected ? indicator : p.ink,
+              const SizedBox(height: 1),
+              Container(
+                width: 14,
+                height: 3,
+                decoration: BoxDecoration(
+                  color: indicator,
+                  borderRadius: BorderRadius.circular(2),
                 ),
-                const SizedBox(height: 1),
-                Container(
-                  width: 14,
-                  height: 3,
-                  decoration: BoxDecoration(
-                    color: indicator,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
@@ -472,11 +495,11 @@ class _ColorFormatButton extends StatelessWidget {
   }
 }
 
-class _GlassColorPickerDialog extends StatelessWidget {
+class _GlassColorPickerSheetBody extends StatelessWidget {
   final List<String> hexOptions;
   final String? activeHex;
 
-  const _GlassColorPickerDialog({
+  const _GlassColorPickerSheetBody({
     required this.hexOptions,
     required this.activeHex,
   });
@@ -486,12 +509,10 @@ class _GlassColorPickerDialog extends StatelessWidget {
     final p = context.palette;
     final l = context.l10n;
 
-    return Dialog(
-      backgroundColor: Colors.transparent,
-      child: LiquidGlassSurface(
-        borderRadius: 24,
-        useBackdropGroup: false,
-        padding: const EdgeInsets.all(18),
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 18),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -505,21 +526,21 @@ class _GlassColorPickerDialog extends StatelessWidget {
                     l.colorPickerTitle,
                     style: TextStyle(
                       color: p.ink,
-                      fontSize: 15.5,
+                      fontSize: 16,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
                 IconButton(
                   onPressed: () => Navigator.of(context).pop(),
-                  icon: Icon(Icons.close_rounded, color: p.inkMuted, size: 19),
+                  icon: Icon(Icons.close_rounded, color: p.inkMuted, size: 20),
                 ),
               ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             Wrap(
-              spacing: 12,
-              runSpacing: 12,
+              spacing: 14,
+              runSpacing: 14,
               alignment: WrapAlignment.center,
               children: [
                 for (final hex in hexOptions)
@@ -532,7 +553,7 @@ class _GlassColorPickerDialog extends StatelessWidget {
                   ),
               ],
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 18),
             TextButton.icon(
               onPressed: () => Navigator.of(context).pop(
                 (hex: null, reset: true),
@@ -567,24 +588,28 @@ class _ColorSwatchCircle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
+    return LiquidSpringInteraction(
       onTap: onTap,
+      borderRadius: BorderRadius.circular(999),
+      inflateOnPress: true,
+      scaleDelta: 0.14,
+      maxDragOffset: 3.5,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 160),
-        width: 38,
-        height: 38,
+        width: 40,
+        height: 40,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           color: color,
           border: Border.all(
             color:
-                selected ? Colors.white : Colors.white.withValues(alpha: 0.4),
+                selected ? Colors.white : Colors.white.withValues(alpha: 0.45),
             width: selected ? 3.0 : 1.2,
           ),
           boxShadow: [
             BoxShadow(
               color: color.withValues(alpha: 0.45),
-              blurRadius: selected ? 12 : 6,
+              blurRadius: selected ? 14 : 6,
             ),
           ],
         ),
@@ -620,41 +645,41 @@ class _FormatButton extends StatelessWidget {
         ? p.inkMuted.withValues(alpha: 0.35)
         : (selected ? p.accent : p.ink);
 
-    final child = Material(
-      type: MaterialType.transparency,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(10),
-        onTap: enabled ? onTap : null,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
-          height: 34,
-          constraints: const BoxConstraints(minWidth: 34),
-          padding: EdgeInsets.symmetric(horizontal: label != null ? 9 : 7),
-          margin: const EdgeInsets.symmetric(horizontal: 2),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(10),
+    final child = LiquidSpringInteraction(
+      onTap: enabled ? onTap : null,
+      borderRadius: BorderRadius.circular(11),
+      inflateOnPress: true,
+      scaleDelta: 0.08,
+      maxDragOffset: 3.0,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        height: 34,
+        constraints: const BoxConstraints(minWidth: 34),
+        padding: EdgeInsets.symmetric(horizontal: label != null ? 9 : 7),
+        margin: const EdgeInsets.symmetric(horizontal: 2),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(11),
+          color: selected
+              ? p.accent.withValues(alpha: p.isLight ? 0.16 : 0.26)
+              : Colors.transparent,
+          border: Border.all(
             color: selected
-                ? p.accent.withValues(alpha: p.isLight ? 0.16 : 0.24)
+                ? p.accent.withValues(alpha: 0.55)
                 : Colors.transparent,
-            border: Border.all(
-              color: selected
-                  ? p.accent.withValues(alpha: 0.55)
-                  : Colors.transparent,
-              width: 1,
-            ),
+            width: 1,
           ),
-          alignment: Alignment.center,
-          child: label != null
-              ? Text(
-                  label!,
-                  style: TextStyle(
-                    color: fgColor,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
-                  ),
-                )
-              : Icon(icon, size: 18, color: fgColor),
         ),
+        alignment: Alignment.center,
+        child: label != null
+            ? Text(
+                label!,
+                style: TextStyle(
+                  color: fgColor,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                ),
+              )
+            : Icon(icon, size: 18, color: fgColor),
       ),
     );
 
@@ -681,20 +706,20 @@ class _ToolbarSeparator extends StatelessWidget {
   }
 }
 
-class _GlassLinkDialog extends StatefulWidget {
+class _GlassLinkSheetBody extends StatefulWidget {
   final String initialText;
   final String initialUrl;
 
-  const _GlassLinkDialog({
+  const _GlassLinkSheetBody({
     required this.initialText,
     required this.initialUrl,
   });
 
   @override
-  State<_GlassLinkDialog> createState() => _GlassLinkDialogState();
+  State<_GlassLinkSheetBody> createState() => _GlassLinkSheetBodyState();
 }
 
-class _GlassLinkDialogState extends State<_GlassLinkDialog> {
+class _GlassLinkSheetBodyState extends State<_GlassLinkSheetBody> {
   late final TextEditingController _textCtrl;
   late final TextEditingController _urlCtrl;
 
@@ -717,90 +742,92 @@ class _GlassLinkDialogState extends State<_GlassLinkDialog> {
     final p = context.palette;
     final l = context.l10n;
 
-    return Dialog(
-      backgroundColor: Colors.transparent,
-      child: LiquidGlassSurface(
-        borderRadius: 24,
-        useBackdropGroup: false,
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.link_rounded, color: p.accent, size: 20),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    l.linkDialogTitle,
-                    style: TextStyle(
-                      color: p.ink,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                IconButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  icon: Icon(Icons.close_rounded, color: p.inkMuted, size: 20),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _textCtrl,
-              style: TextStyle(color: p.ink, fontSize: 14),
-              decoration: InputDecoration(
-                labelText: l.linkDisplayText,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _urlCtrl,
-              textDirection: TextDirection.ltr,
-              style: TextStyle(color: p.ink, fontSize: 14),
-              decoration: InputDecoration(
-                labelText: l.linkUrl,
-                hintText: 'https://example.com',
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
-              ),
-            ),
-            const SizedBox(height: 18),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                if (widget.initialUrl.isNotEmpty) ...[
-                  TextButton(
-                    onPressed: () => Navigator.of(context).pop(
-                      (text: '', url: '', remove: true),
-                    ),
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.link_rounded, color: p.accent, size: 20),
+                  const SizedBox(width: 8),
+                  Expanded(
                     child: Text(
-                      l.linkRemove,
-                      style: TextStyle(color: p.danger),
+                      l.linkDialogTitle,
+                      style: TextStyle(
+                        color: p.ink,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
-                  const Spacer(),
-                ],
-                TextButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: Text(l.cancel),
-                ),
-                const SizedBox(width: 8),
-                FilledButton(
-                  onPressed: () => Navigator.of(context).pop(
-                    (text: _textCtrl.text, url: _urlCtrl.text, remove: false),
+                  IconButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon:
+                        Icon(Icons.close_rounded, color: p.inkMuted, size: 20),
                   ),
-                  child: Text(l.linkApply),
+                ],
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _textCtrl,
+                style: TextStyle(color: p.ink, fontSize: 14),
+                decoration: InputDecoration(
+                  labelText: l.linkDisplayText,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
                 ),
-              ],
-            ),
-          ],
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _urlCtrl,
+                textDirection: TextDirection.ltr,
+                style: TextStyle(color: p.ink, fontSize: 14),
+                decoration: InputDecoration(
+                  labelText: l.linkUrl,
+                  hintText: 'https://example.com',
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 18),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  if (widget.initialUrl.isNotEmpty) ...[
+                    TextButton(
+                      onPressed: () => Navigator.of(context).pop(
+                        (text: '', url: '', remove: true),
+                      ),
+                      child: Text(
+                        l.linkRemove,
+                        style: TextStyle(color: p.danger),
+                      ),
+                    ),
+                    const Spacer(),
+                  ],
+                  TextButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: Text(l.cancel),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    onPressed: () => Navigator.of(context).pop(
+                      (text: _textCtrl.text, url: _urlCtrl.text, remove: false),
+                    ),
+                    child: Text(l.linkApply),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

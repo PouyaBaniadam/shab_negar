@@ -39,12 +39,15 @@ Future<void> main() async {
   await reminderService.initialize();
 
   runApp(
-    LocalDiaryApp(
-      prefsService: prefsService,
-      repository: repository,
-      vaultService: vaultService,
-      backupService: backupService,
-      reminderService: reminderService,
+    LiquidGlassWidgets.wrap(
+      theme: const GlassThemeData.ios27(),
+      child: LocalDiaryApp(
+        prefsService: prefsService,
+        repository: repository,
+        vaultService: vaultService,
+        backupService: backupService,
+        reminderService: reminderService,
+      ),
     ),
   );
 }

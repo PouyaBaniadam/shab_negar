@@ -6,6 +6,7 @@ import 'package:just_audio/just_audio.dart';
 import 'package:video_player/video_player.dart';
 import '../../core/theme/diary_palette.dart';
 import '../../core/widgets/liquid_glass_surface.dart';
+import '../../core/widgets/liquid_spring_interaction.dart';
 
 class MediaDialogs {
   static void _hideKeyboard() {
@@ -18,7 +19,7 @@ class MediaDialogs {
     required WidgetBuilder builder,
   }) async {
     _hideKeyboard();
-    await showDialog<void>(
+    await showLiquidGlassDialog<void>(
       context: context,
       builder: builder,
     );
@@ -66,9 +67,9 @@ class MediaDialogs {
         backgroundColor: Colors.transparent,
         insetPadding: const EdgeInsets.all(12),
         child: LiquidGlassSurface(
-          borderRadius: 26,
+          borderRadius: 28,
           useBackdropGroup: false,
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.all(18),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -82,21 +83,25 @@ class MediaDialogs {
                       style: TextStyle(
                         color: ctx.palette.ink,
                         fontWeight: FontWeight.w700,
+                        fontSize: 15,
                       ),
                     ),
                   ),
-                  IconButton(
-                    icon: Icon(
-                      Icons.close_rounded,
-                      color: ctx.palette.inkMuted,
-                    ),
-                    onPressed: () => Navigator.of(ctx).pop(),
+                  const SizedBox(width: 8),
+                  LiquidGlassIconButton(
+                    grouped: true,
+                    size: 36,
+                    iconSize: 18,
+                    icon: Icons.close_rounded,
+                    iconColor: ctx.palette.inkMuted,
+                    onTap: () => Navigator.of(ctx).pop(),
                   ),
                 ],
               ),
+              const SizedBox(height: 12),
               Flexible(
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(16),
                   child: InteractiveViewer(
                     minScale: 0.8,
                     maxScale: 4.0,
@@ -205,7 +210,7 @@ class _AudioPlayerDialogBodyState extends State<_AudioPlayerDialogBody> {
         await raf.close();
       }
     } catch (_) {
-// Keep deterministic fallback bars seamlessly.
+      // Keep deterministic fallback bars seamlessly.
     }
   }
 
@@ -245,7 +250,7 @@ class _AudioPlayerDialogBodyState extends State<_AudioPlayerDialogBody> {
     final p = context.palette;
 
     return LiquidGlassSurface(
-      borderRadius: 26,
+      borderRadius: 28,
       useBackdropGroup: false,
       padding: const EdgeInsets.all(20),
       child: Column(
@@ -267,14 +272,19 @@ class _AudioPlayerDialogBodyState extends State<_AudioPlayerDialogBody> {
                   ),
                 ),
               ),
-              IconButton(
-                icon: Icon(Icons.close_rounded, color: p.inkMuted),
-                onPressed: () => Navigator.of(context).pop(),
+              const SizedBox(width: 8),
+              LiquidGlassIconButton(
+                grouped: true,
+                size: 36,
+                iconSize: 18,
+                icon: Icons.close_rounded,
+                iconColor: p.inkMuted,
+                onTap: () => Navigator.of(context).pop(),
               ),
             ],
           ),
           const SizedBox(height: 18),
-// Single unified interactive LTR waveform scrubber (no duplicate slider).
+          // Single unified interactive LTR waveform scrubber.
           Directionality(
             textDirection: TextDirection.ltr,
             child: StreamBuilder<Duration>(
@@ -339,23 +349,75 @@ class _AudioPlayerDialogBodyState extends State<_AudioPlayerDialogBody> {
               },
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 16),
           StreamBuilder<PlayerState>(
             stream: _player.playerStateStream,
             builder: (context, stateSnap) {
               final state = stateSnap.data;
               final playing = (state?.playing ?? false) &&
                   state?.processingState != ProcessingState.completed;
-              return IconButton.filled(
-                iconSize: 32,
-                onPressed: () => _togglePlayPause(state),
-                icon: Icon(
-                  playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                ),
+              return _ElasticPlayPauseOrb(
+                isPlaying: playing,
+                accent: p.accent,
+                accentSecondary: p.accentSecondary,
+                onTap: () => _togglePlayPause(state),
               );
             },
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _ElasticPlayPauseOrb extends StatelessWidget {
+  final bool isPlaying;
+  final Color accent;
+  final Color accentSecondary;
+  final VoidCallback onTap;
+
+  const _ElasticPlayPauseOrb({
+    required this.isPlaying,
+    required this.accent,
+    required this.accentSecondary,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return LiquidSpringInteraction(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(999),
+      inflateOnPress: true,
+      scaleDelta: 0.10,
+      maxDragOffset: 5.0,
+      child: Container(
+        width: 58,
+        height: 58,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [accent, accentSecondary],
+          ),
+          border: Border.all(
+            color: Colors.white.withValues(alpha: 0.45),
+            width: 1.2,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: accent.withValues(alpha: 0.42),
+              blurRadius: 18,
+              offset: const Offset(0, 6),
+            ),
+          ],
+        ),
+        child: Icon(
+          isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+          color: Colors.white,
+          size: 32,
+        ),
       ),
     );
   }
@@ -479,7 +541,7 @@ class _WaveformScrubberPainter extends CustomPainter {
       );
     }
 
-// Sleek vertical playhead indicator showing exact draggable scrub point.
+    // Sleek vertical playhead indicator showing exact draggable scrub point.
     final playheadX = scrubX.clamp(2.0, size.width - 2.0);
     final playheadPaint = Paint()
       ..color = activeColor
@@ -550,9 +612,9 @@ class _VideoPlayerDialogBodyState extends State<_VideoPlayerDialogBody> {
     final maxVideoHeight = MediaQuery.sizeOf(context).height * 0.54;
 
     return LiquidGlassSurface(
-      borderRadius: 26,
+      borderRadius: 28,
       useBackdropGroup: false,
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(18),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -563,15 +625,25 @@ class _VideoPlayerDialogBodyState extends State<_VideoPlayerDialogBody> {
                   widget.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: p.ink, fontWeight: FontWeight.w700),
+                  style: TextStyle(
+                    color: p.ink,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 15,
+                  ),
                 ),
               ),
-              IconButton(
-                icon: Icon(Icons.close_rounded, color: p.inkMuted),
-                onPressed: () => Navigator.of(context).pop(),
+              const SizedBox(width: 8),
+              LiquidGlassIconButton(
+                grouped: true,
+                size: 36,
+                iconSize: 18,
+                icon: Icons.close_rounded,
+                iconColor: p.inkMuted,
+                onTap: () => Navigator.of(context).pop(),
               ),
             ],
           ),
+          const SizedBox(height: 12),
           if (_controller.value.isInitialized) ...[
             ValueListenableBuilder<VideoPlayerValue>(
               valueListenable: _controller,
@@ -593,7 +665,7 @@ class _VideoPlayerDialogBodyState extends State<_VideoPlayerDialogBody> {
                       child: GestureDetector(
                         onTap: () => _togglePlayPause(val),
                         child: ClipRRect(
-                          borderRadius: BorderRadius.circular(14),
+                          borderRadius: BorderRadius.circular(16),
                           child: AspectRatio(
                             aspectRatio: val.aspectRatio,
                             child: Stack(
@@ -602,12 +674,16 @@ class _VideoPlayerDialogBodyState extends State<_VideoPlayerDialogBody> {
                                 VideoPlayer(_controller),
                                 if (!val.isPlaying)
                                   Container(
-                                    width: 54,
-                                    height: 54,
+                                    width: 56,
+                                    height: 56,
                                     decoration: BoxDecoration(
                                       shape: BoxShape.circle,
                                       color:
                                           Colors.black.withValues(alpha: 0.45),
+                                      border: Border.all(
+                                        color:
+                                            Colors.white.withValues(alpha: 0.4),
+                                      ),
                                     ),
                                     child: const Icon(
                                       Icons.play_arrow_rounded,
@@ -622,7 +698,7 @@ class _VideoPlayerDialogBodyState extends State<_VideoPlayerDialogBody> {
                       ),
                     ),
                     const SizedBox(height: 10),
-// Forced Left-to-Right scrubber & timestamps even in RTL (Persian).
+                    // Forced Left-to-Right scrubber & timestamps even in RTL.
                     Directionality(
                       textDirection: TextDirection.ltr,
                       child: Column(
@@ -648,7 +724,8 @@ class _VideoPlayerDialogBodyState extends State<_VideoPlayerDialogBody> {
                                 if (totalMs > 0) {
                                   await _controller.seekTo(
                                     Duration(
-                                        milliseconds: (totalMs * v).round()),
+                                      milliseconds: (totalMs * v).round(),
+                                    ),
                                   );
                                 }
                                 if (mounted) setState(() => _dragValue = null);
@@ -686,15 +763,12 @@ class _VideoPlayerDialogBodyState extends State<_VideoPlayerDialogBody> {
                         ],
                       ),
                     ),
-                    const SizedBox(height: 10),
-                    IconButton.filled(
-                      iconSize: 30,
-                      onPressed: () => _togglePlayPause(val),
-                      icon: Icon(
-                        val.isPlaying
-                            ? Icons.pause_rounded
-                            : Icons.play_arrow_rounded,
-                      ),
+                    const SizedBox(height: 12),
+                    _ElasticPlayPauseOrb(
+                      isPlaying: val.isPlaying,
+                      accent: p.accent,
+                      accentSecondary: p.accentSecondary,
+                      onTap: () => _togglePlayPause(val),
                     ),
                   ],
                 );

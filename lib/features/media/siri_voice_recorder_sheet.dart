@@ -2,9 +2,11 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:record/record.dart';
 import '../../core/theme/diary_palette.dart';
 import '../../core/widgets/liquid_glass_surface.dart';
+import '../../core/widgets/liquid_spring_interaction.dart';
 import '../../data/services/media_vault_service.dart';
 import '../../domain/models/media_attachment.dart';
 import '../../l10n/l10n_extension.dart';
@@ -15,10 +17,15 @@ class SiriVoiceRecorderSheet extends StatefulWidget {
   final String entryDateKey;
   final MediaVaultService vaultService;
 
+  /// When presented via `showLiquidGlassModalSheet`, skips wrapping an extra
+  /// nested glass box so the native liquid morphing sheet surface shines directly.
+  final bool insideGlassSheet;
+
   const SiriVoiceRecorderSheet({
     super.key,
     required this.entryDateKey,
     required this.vaultService,
+    this.insideGlassSheet = false,
   });
 
   static Future<MediaAttachment?> show(
@@ -26,13 +33,13 @@ class SiriVoiceRecorderSheet extends StatefulWidget {
     required String entryDateKey,
     required MediaVaultService vaultService,
   }) {
-    return showModalBottomSheet<MediaAttachment>(
+    return showLiquidGlassModalSheet<MediaAttachment>(
       context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
+      detents: const {GlassSheetDetent.fitted},
       builder: (_) => SiriVoiceRecorderSheet(
         entryDateKey: entryDateKey,
         vaultService: vaultService,
+        insideGlassSheet: true,
       ),
     );
   }
@@ -90,7 +97,7 @@ class _SiriVoiceRecorderSheetState extends State<SiriVoiceRecorderSheet>
     _ampSub = _recorder
         .onAmplitudeChanged(const Duration(milliseconds: 55))
         .listen((amp) {
-// Map dBFS (-55..0) into a lively, smooth 0.08..1.0 curve.
+      // Map dBFS (-55..0) into a lively, smooth 0.08..1.0 curve.
       final norm = ((amp.current + 55) / 55).clamp(0.08, 1.0);
       if (mounted) {
         setState(() {
@@ -169,212 +176,249 @@ class _SiriVoiceRecorderSheetState extends State<SiriVoiceRecorderSheet>
     final p = context.palette;
     final l = context.l10n;
 
+    final body = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (!widget.insideGlassSheet)
+          Container(
+            width: 40,
+            height: 4,
+            margin: const EdgeInsets.only(bottom: 14),
+            decoration: BoxDecoration(
+              color: p.inkMuted.withValues(alpha: 0.35),
+              borderRadius: BorderRadius.circular(4),
+            ),
+          ),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          decoration: BoxDecoration(
+            color: _isRecording
+                ? p.danger.withValues(alpha: 0.14)
+                : p.inkMuted.withValues(alpha: 0.10),
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (_isRecording) ...[
+                Container(
+                  width: 7,
+                  height: 7,
+                  margin: const EdgeInsetsDirectional.only(end: 6),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: p.danger,
+                  ),
+                ),
+              ],
+              Text(
+                _formatDuration(_elapsed),
+                textDirection: TextDirection.ltr,
+                style: TextStyle(
+                  color: _isRecording ? p.ink : p.inkMuted,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        // Siri luminous orb centered directly on the elastic record button.
+        SizedBox(
+          width: 196,
+          height: 196,
+          child: AnimatedBuilder(
+            animation: _orbController,
+            builder: (_, __) {
+              final phase = _orbController.value * 2 * math.pi;
+              final energy = _isRecording ? _normalizedAmplitude : 0.0;
+              final buttonScale = _isRecording
+                  ? 1.0 + energy * 0.10
+                  : 1.0 + math.sin(phase) * 0.025;
+
+              return Stack(
+                alignment: Alignment.center,
+                children: [
+                  CustomPaint(
+                    size: const Size.square(196),
+                    painter: _SiriOrbPainter(
+                      phase: phase,
+                      energy: energy,
+                      isRecording: _isRecording,
+                      isLight: p.isLight,
+                    ),
+                  ),
+                  LiquidSpringInteraction(
+                    onTap: _toggleRecording,
+                    borderRadius: BorderRadius.circular(999),
+                    inflateOnPress: true,
+                    scaleDelta: 0.09,
+                    maxDragOffset: 6.0,
+                    child: Transform.scale(
+                      scale: buttonScale,
+                      child: Container(
+                        width: 78,
+                        height: 78,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: RadialGradient(
+                            center: const Alignment(-0.32, -0.35),
+                            radius: 0.95,
+                            colors: _isRecording
+                                ? const [
+                                    Color(0xFFFF6B8B),
+                                    Color(0xFFEC4899),
+                                    Color(0xFF7C3AED),
+                                  ]
+                                : const [
+                                    Color(0xFF38BDF8),
+                                    Color(0xFF6366F1),
+                                    Color(0xFF9333EA),
+                                  ],
+                          ),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.55),
+                            width: 1.6,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: (_isRecording
+                                      ? const Color(0xFFEC4899)
+                                      : const Color(0xFF6366F1))
+                                  .withValues(
+                                alpha: _isRecording ? 0.50 : 0.32,
+                              ),
+                              blurRadius: _isRecording ? 24 : 14,
+                              spreadRadius: _isRecording ? 2 : 0,
+                            ),
+                          ],
+                        ),
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            // Subtle top specular highlight inside the orb core.
+                            Positioned(
+                              top: 7,
+                              child: Container(
+                                width: 42,
+                                height: 18,
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(20),
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    colors: [
+                                      Colors.white.withValues(alpha: 0.42),
+                                      Colors.white.withValues(alpha: 0.0),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                            AnimatedSwitcher(
+                              duration: const Duration(milliseconds: 220),
+                              transitionBuilder: (child, anim) =>
+                                  ScaleTransition(
+                                scale: anim,
+                                child: FadeTransition(
+                                  opacity: anim,
+                                  child: child,
+                                ),
+                              ),
+                              child: _isRecording
+                                  ? Container(
+                                      key: const ValueKey('stop'),
+                                      width: 24,
+                                      height: 24,
+                                      decoration: BoxDecoration(
+                                        color: Colors.white,
+                                        borderRadius: BorderRadius.circular(7),
+                                      ),
+                                    )
+                                  : const Icon(
+                                      Icons.mic_rounded,
+                                      key: ValueKey('mic'),
+                                      color: Colors.white,
+                                      size: 34,
+                                    ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            LiquidGlassSurface.grouped(
+              borderRadius: 18,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              onTap: _isRecording ? null : _importExistingAudio,
+              child: Opacity(
+                opacity: _isRecording ? 0.4 : 1.0,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.audio_file_rounded, size: 17, color: p.accent),
+                    const SizedBox(width: 6),
+                    Text(
+                      l.mediaImportAudio,
+                      style: TextStyle(
+                        color: p.ink,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            LiquidGlassSurface.grouped(
+              borderRadius: 18,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              onTap: _cancelRecording,
+              child: Text(
+                l.cancel,
+                style: TextStyle(
+                  color: p.inkMuted,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+
+    if (widget.insideGlassSheet) {
+      return Material(
+        type: MaterialType.transparency,
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+            child: body,
+          ),
+        ),
+      );
+    }
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
       child: LiquidGlassSurface(
         borderRadius: 30,
         useBackdropGroup: false,
         padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 40,
-              height: 4,
-              margin: const EdgeInsets.only(bottom: 14),
-              decoration: BoxDecoration(
-                color: p.inkMuted.withValues(alpha: 0.35),
-                borderRadius: BorderRadius.circular(4),
-              ),
-            ),
-            Text(
-              _isRecording ? l.recorderListening : l.recorderTapToRecord,
-              style: TextStyle(
-                color: p.ink,
-                fontSize: 16.5,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-              decoration: BoxDecoration(
-                color: _isRecording
-                    ? p.danger.withValues(alpha: 0.14)
-                    : p.inkMuted.withValues(alpha: 0.10),
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (_isRecording) ...[
-                    Container(
-                      width: 7,
-                      height: 7,
-                      margin: const EdgeInsetsDirectional.only(end: 6),
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: p.danger,
-                      ),
-                    ),
-                  ],
-                  Text(
-                    _formatDuration(_elapsed),
-                    textDirection: TextDirection.ltr,
-                    style: TextStyle(
-                      color: _isRecording ? p.ink : p.inkMuted,
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w600,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 10),
-// Siri Luminous Orb centered directly on the Record Button itself.
-            SizedBox(
-              width: 196,
-              height: 196,
-              child: AnimatedBuilder(
-                animation: _orbController,
-                builder: (_, __) {
-                  final phase = _orbController.value * 2 * math.pi;
-                  final energy = _isRecording ? _normalizedAmplitude : 0.0;
-                  final buttonScale = _isRecording
-                      ? 1.0 + energy * 0.10
-                      : 1.0 + math.sin(phase) * 0.025;
-
-                  return Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      CustomPaint(
-                        size: const Size.square(196),
-                        painter: _SiriOrbPainter(
-                          phase: phase,
-                          energy: energy,
-                          isRecording: _isRecording,
-                          isLight: p.isLight,
-                        ),
-                      ),
-                      GestureDetector(
-                        onTap: _toggleRecording,
-                        child: Transform.scale(
-                          scale: buttonScale,
-                          child: Container(
-                            width: 78,
-                            height: 78,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              gradient: RadialGradient(
-                                center: const Alignment(-0.32, -0.35),
-                                radius: 0.95,
-                                colors: _isRecording
-                                    ? const [
-                                        Color(0xFFFF6B8B),
-                                        Color(0xFFEC4899),
-                                        Color(0xFF7C3AED),
-                                      ]
-                                    : const [
-                                        Color(0xFF38BDF8),
-                                        Color(0xFF6366F1),
-                                        Color(0xFF9333EA),
-                                      ],
-                              ),
-                              border: Border.all(
-                                color: Colors.white.withValues(alpha: 0.55),
-                                width: 1.6,
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: (_isRecording
-                                          ? const Color(0xFFEC4899)
-                                          : const Color(0xFF6366F1))
-                                      .withValues(
-                                    alpha: _isRecording ? 0.50 : 0.32,
-                                  ),
-                                  blurRadius: _isRecording ? 24 : 14,
-                                  spreadRadius: _isRecording ? 2 : 0,
-                                ),
-                              ],
-                            ),
-                            child: Stack(
-                              alignment: Alignment.center,
-                              children: [
-// Subtle glass top highlight inside the orb core.
-                                Positioned(
-                                  top: 7,
-                                  child: Container(
-                                    width: 42,
-                                    height: 18,
-                                    decoration: BoxDecoration(
-                                      borderRadius: BorderRadius.circular(20),
-                                      gradient: LinearGradient(
-                                        begin: Alignment.topCenter,
-                                        end: Alignment.bottomCenter,
-                                        colors: [
-                                          Colors.white.withValues(alpha: 0.42),
-                                          Colors.white.withValues(alpha: 0.0),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                AnimatedSwitcher(
-                                  duration: const Duration(milliseconds: 220),
-                                  transitionBuilder: (child, anim) =>
-                                      ScaleTransition(
-                                    scale: anim,
-                                    child: FadeTransition(
-                                      opacity: anim,
-                                      child: child,
-                                    ),
-                                  ),
-                                  child: _isRecording
-                                      ? Container(
-                                          key: const ValueKey('stop'),
-                                          width: 24,
-                                          height: 24,
-                                          decoration: BoxDecoration(
-                                            color: Colors.white,
-                                            borderRadius:
-                                                BorderRadius.circular(7),
-                                          ),
-                                        )
-                                      : const Icon(
-                                          Icons.mic_rounded,
-                                          key: ValueKey('mic'),
-                                          color: Colors.white,
-                                          size: 34,
-                                        ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  );
-                },
-              ),
-            ),
-            const SizedBox(height: 8),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                TextButton.icon(
-                  onPressed: _isRecording ? null : _importExistingAudio,
-                  icon: const Icon(Icons.audio_file_rounded, size: 18),
-                  label: Text(l.mediaImportAudio),
-                ),
-                TextButton(
-                  onPressed: _cancelRecording,
-                  child: Text(l.cancel),
-                ),
-              ],
-            ),
-          ],
-        ),
+        child: body,
       ),
     );
   }
@@ -398,7 +442,7 @@ class _SiriOrbPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
-    final baseRadius = 42.0;
+    const baseRadius = 42.0;
 
     final palette = isRecording
         ? const [
@@ -414,7 +458,7 @@ class _SiriOrbPainter extends CustomPainter {
             Color(0xFFEC4899),
           ];
 
-// 1. Expanding voice-reactive pulse ripples when recording.
+    // 1. Expanding voice-reactive pulse ripples while recording.
     if (isRecording) {
       for (int r = 0; r < 2; r++) {
         final t = ((phase / (2 * math.pi)) + r * 0.5) % 1.0;
@@ -430,7 +474,7 @@ class _SiriOrbPainter extends CustomPainter {
       }
     }
 
-// 2. Organic morphing fluid aurora blobs orbiting directly around the button.
+    // 2. Organic morphing fluid aurora blobs orbiting directly around the button.
     final activeAmp = isRecording ? (0.26 + energy * 0.74) : 0.14;
     for (int i = 0; i < palette.length; i++) {
       final dir = i.isEven ? 1.0 : -1.0;
@@ -466,12 +510,13 @@ class _SiriOrbPainter extends CustomPainter {
           ],
           stops: const [0.15, 0.62, 1.0],
         ).createShader(
-            Rect.fromCircle(center: blobCenter, radius: blobRadius * 1.15));
+          Rect.fromCircle(center: blobCenter, radius: blobRadius * 1.15),
+        );
 
       canvas.drawPath(blobPath, paint);
     }
 
-// 3. Rotating iridescent Siri ring tightly framing the circular button.
+    // 3. Rotating iridescent Siri ring tightly framing the circular button.
     final ringRadius = baseRadius + (isRecording ? 4.5 + energy * 5.0 : 3.5);
     final ringRect = Rect.fromCircle(center: center, radius: ringRadius);
     final ringPaint = Paint()

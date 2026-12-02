@@ -33,64 +33,71 @@ class DiaryRichEditor extends StatefulWidget {
     required this.onReplaceMedia,
   });
 
+  static void _insertCustomBlockEmbed(
+    quill.QuillController controller,
+    String embedKey,
+    String payload,
+  ) {
+    final sel = controller.selection;
+    final docLen = controller.document.length;
+    var safeIndex = sel.isValid && sel.baseOffset >= 0
+        ? sel.baseOffset.clamp(0, (docLen - 1).clamp(0, docLen))
+        : (docLen - 1).clamp(0, docLen);
+    final length = sel.isValid && sel.extentOffset > sel.baseOffset
+        ? sel.extentOffset - sel.baseOffset
+        : 0;
+
+    if (length > 0) {
+      controller.replaceText(safeIndex, length, '', null);
+    }
+
+// Ensure the block embed starts on its own clean line.
+    if (safeIndex > 0) {
+      final prev = controller.document.getPlainText(safeIndex - 1, 1);
+      if (prev != '\n') {
+        controller.replaceText(safeIndex, 0, '\n', null);
+        safeIndex += 1;
+      }
+    }
+
+    controller.replaceText(
+      safeIndex,
+      0,
+      quill.BlockEmbed.custom(quill.CustomBlockEmbed(embedKey, payload)),
+      null,
+    );
+    controller.replaceText(safeIndex + 1, 0, '\n', null);
+    controller.updateSelection(
+      TextSelection.collapsed(
+        offset: (safeIndex + 2).clamp(0, controller.document.length),
+      ),
+      quill.ChangeSource.local,
+    );
+  }
+
   /// Inserts a visual inline media card at the current cursor position.
   static void insertMediaEmbed(
     quill.QuillController controller,
     MediaAttachment attachment,
   ) {
-    final sel = controller.selection;
-    final docLen = controller.document.length;
-    final safeIndex = sel.isValid && sel.baseOffset >= 0
-        ? sel.baseOffset.clamp(0, (docLen - 1).clamp(0, docLen))
-        : (docLen - 1).clamp(0, docLen);
-    final length = sel.isValid && sel.extentOffset > sel.baseOffset
-        ? sel.extentOffset - sel.baseOffset
-        : 0;
-
     final payload = DiaryDocumentCodec.encodeMediaPayload(
       id: attachment.id,
       type: attachment.type,
       title: attachment.title,
     );
-
-    controller.replaceText(
-      safeIndex,
-      length,
-      quill.BlockEmbed.custom(
-        quill.CustomBlockEmbed(DiaryDocumentCodec.mediaEmbedKey, payload),
-      ),
-      null,
-    );
-    controller.replaceText(safeIndex + 1, 0, '\n', null);
-    controller.updateSelection(
-      TextSelection.collapsed(offset: safeIndex + 2),
-      quill.ChangeSource.local,
+    _insertCustomBlockEmbed(
+      controller,
+      DiaryDocumentCodec.mediaEmbedKey,
+      payload,
     );
   }
 
   /// Inserts a horizontal divider at the current cursor position.
   static void insertDivider(quill.QuillController controller) {
-    final sel = controller.selection;
-    final docLen = controller.document.length;
-    final safeIndex = sel.isValid && sel.baseOffset >= 0
-        ? sel.baseOffset.clamp(0, (docLen - 1).clamp(0, docLen))
-        : (docLen - 1).clamp(0, docLen);
-    final length = sel.isValid && sel.extentOffset > sel.baseOffset
-        ? sel.extentOffset - sel.baseOffset
-        : 0;
-
-    controller.replaceText(
-      safeIndex,
-      length,
-      quill.BlockEmbed.custom(
-        const quill.CustomBlockEmbed(DiaryDocumentCodec.dividerEmbedKey, 'hr'),
-      ),
-      null,
-    );
-    controller.replaceText(safeIndex + 1, 0, '\n', null);
-    controller.updateSelection(
-      TextSelection.collapsed(offset: safeIndex + 2),
-      quill.ChangeSource.local,
+    _insertCustomBlockEmbed(
+      controller,
+      DiaryDocumentCodec.dividerEmbedKey,
+      'hr',
     );
   }
 
@@ -99,32 +106,14 @@ class DiaryRichEditor extends StatefulWidget {
     required String type,
     required String body,
   }) {
-    final sel = controller.selection;
-    final docLen = controller.document.length;
-    final safeIndex = sel.isValid && sel.baseOffset >= 0
-        ? sel.baseOffset.clamp(0, (docLen - 1).clamp(0, docLen))
-        : (docLen - 1).clamp(0, docLen);
-    final length = sel.isValid && sel.extentOffset > sel.baseOffset
-        ? sel.extentOffset - sel.baseOffset
-        : 0;
-
     final payload = DiaryDocumentCodec.encodeAlertPayload(
       type: type,
       body: body,
     );
-
-    controller.replaceText(
-      safeIndex,
-      length,
-      quill.BlockEmbed.custom(
-        quill.CustomBlockEmbed(DiaryDocumentCodec.alertEmbedKey, payload),
-      ),
-      null,
-    );
-    controller.replaceText(safeIndex + 1, 0, '\n', null);
-    controller.updateSelection(
-      TextSelection.collapsed(offset: safeIndex + 2),
-      quill.ChangeSource.local,
+    _insertCustomBlockEmbed(
+      controller,
+      DiaryDocumentCodec.alertEmbedKey,
+      payload,
     );
   }
 
@@ -210,7 +199,7 @@ class _DiaryRichEditorState extends State<DiaryRichEditor> {
       }
     }
 
-    // Only intercept single keyboard Enter presses, never multi-line pastes.
+// Only intercept single keyboard Enter presses, never multi-line pastes.
     if (newlineCount != 1 ||
         insertedNewlineOffset == null ||
         beforeLookupOffset == null) {
@@ -247,7 +236,7 @@ class _DiaryRichEditorState extends State<DiaryRichEditor> {
         }
       }
 
-      // Drop newly created empty lines after headings back to normal paragraph.
+// Drop newly created empty lines after headings back to normal paragraph.
       final nextLineOffset = targetNewlineOffset + 1;
       bool shouldClearNextLineHeader = false;
       if (previousBlockAttrs.containsKey('header') &&
@@ -364,7 +353,7 @@ class _DiaryRichEditorState extends State<DiaryRichEditor> {
     final p = context.palette;
     final l = context.l10n;
 
-    return LiquidGlassSurface(
+    return LiquidGlassSurface.card(
       borderRadius: 26,
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 22),
       child: Column(

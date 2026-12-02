@@ -1,5 +1,8 @@
 import 'package:animated_theme_switcher/animated_theme_switcher.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart'
+    hide LiquidGlassScope;
 import 'package:shamsi_date/shamsi_date.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/diary_palette.dart';
@@ -8,6 +11,8 @@ import '../../core/utils/jalali_calendar_helper.dart';
 import '../../core/widgets/ambient_glass_backdrop.dart';
 import '../../core/widgets/ios_wheel_date_picker_sheet.dart';
 import '../../core/widgets/liquid_glass_surface.dart';
+import '../../core/widgets/liquid_scroll_edge_fade.dart';
+import '../../core/widgets/liquid_spring_interaction.dart';
 import '../../data/services/app_preferences_service.dart';
 import '../../data/services/backup_service.dart';
 import '../../data/services/daily_reminder_service.dart';
@@ -224,12 +229,12 @@ class _HomeScreenState extends State<HomeScreen> {
     final p = context.palette;
     final l = context.l10n;
 
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showLiquidGlassDialog<bool>(
       context: context,
       builder: (ctx) => Dialog(
         backgroundColor: Colors.transparent,
         child: LiquidGlassSurface(
-          borderRadius: 24,
+          borderRadius: 26,
           useBackdropGroup: false,
           padding: const EdgeInsets.all(20),
           child: Column(
@@ -238,7 +243,7 @@ class _HomeScreenState extends State<HomeScreen> {
             children: [
               Row(
                 children: [
-                  Icon(Icons.delete_forever_rounded, color: p.danger, size: 22),
+                  Icon(CupertinoIcons.trash, color: p.danger, size: 22),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -294,6 +299,8 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final l = context.l10n;
+    final topInset = MediaQuery.paddingOf(context).top;
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
 
     return ThemeSwitchingArea(
       child: Scaffold(
@@ -301,323 +308,348 @@ class _HomeScreenState extends State<HomeScreen> {
           fit: StackFit.expand,
           children: [
             const AmbientGlassBackdrop(),
-            SafeArea(
-              child: Column(
-                children: [
-                  // Fixed top glass header bar.
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-                    child: LiquidGlassScope(
-                      child: Row(
-                        children: [
-                          LiquidGlassSurface(
-                            borderRadius: 22,
-                            padding: const EdgeInsetsDirectional.fromSTEB(
-                                10, 7, 15, 7),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Image.asset(
-                                  'assets/images/shab_negar_emblem.png',
-                                  width: 26,
-                                  height: 26,
-                                  fit: BoxFit.contain,
-                                  filterQuality: FilterQuality.high,
-                                ),
-                                const SizedBox(width: 8),
-                                Text(
-                                  l.appTitle,
-                                  style: TextStyle(
-                                    color: p.ink,
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const Spacer(),
-                          LiquidGlassPillGroup(
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                ThemeSwitcher(
-                                  builder: (switcherContext) {
-                                    return LiquidGlassIconButton(
-                                      grouped: true,
-                                      size: 38,
-                                      iconSize: 19,
-                                      icon: p.isLight
-                                          ? Icons.dark_mode_outlined
-                                          : Icons.light_mode_outlined,
-                                      iconColor: p.ink,
-                                      onTap: () {
-                                        final nextBrightness = p.isLight
-                                            ? Brightness.dark
-                                            : Brightness.light;
-                                        widget.prefsService
-                                            .setBrightness(nextBrightness);
-                                        ThemeSwitcher.of(switcherContext)
-                                            .changeTheme(
-                                          theme: AppTheme.build(nextBrightness),
-                                          isReversed: !p.isLight,
-                                        );
-                                      },
-                                    );
-                                  },
-                                ),
-                                const SizedBox(width: 4),
-                                LiquidGlassIconButton(
-                                  grouped: true,
-                                  size: 38,
-                                  iconSize: 19,
-                                  icon: Icons.translate_rounded,
-                                  iconColor: p.ink,
-                                  onTap: widget.onToggleLocale,
-                                ),
-                                const SizedBox(width: 4),
-                                _isImportingBackup
-                                    ? SizedBox.square(
-                                        dimension: 38,
-                                        child: Padding(
-                                          padding: const EdgeInsets.all(10),
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                            color: p.accent,
-                                          ),
-                                        ),
-                                      )
-                                    : LiquidGlassIconButton(
-                                        grouped: true,
-                                        size: 38,
-                                        iconSize: 19,
-                                        tooltip: l.backupRestore,
-                                        icon: Icons.file_download_outlined,
-                                        iconColor: p.ink,
-                                        onTap: _handleImportBackup,
-                                      ),
-                                const SizedBox(width: 4),
-                                _isExportingBackup
-                                    ? SizedBox.square(
-                                        dimension: 38,
-                                        child: Padding(
-                                          padding: const EdgeInsets.all(10),
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                            color: p.accent,
-                                          ),
-                                        ),
-                                      )
-                                    : LiquidGlassIconButton(
-                                        grouped: true,
-                                        size: 38,
-                                        iconSize: 19,
-                                        tooltip: l.backupExport,
-                                        icon: Icons.file_upload_outlined,
-                                        iconColor: p.ink,
-                                        onTap: _handleExportBackup,
-                                      ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
+
+// Full-bleed scroll surface passing underneath floating iOS 27 chrome
+// so cards and calendar visibly refract through the top bar & FAB orb.
+            CustomScrollView(
+              physics: const BouncingScrollPhysics(
+                parent: AlwaysScrollableScrollPhysics(),
+              ),
+              slivers: [
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(16, topInset + 74, 16, 0),
+                  sliver: SliverToBoxAdapter(
+                    child: JalaliCalendarCard(
+                      focusedDate: _focusedDate,
+                      indicators: _monthIndicators,
+                      onMonthChanged: (dt) {
+                        setState(() => _focusedDate = dt);
+                        _refresh();
+                      },
+                      onDayTap: _openDay,
+                      onOpenDateWheel: _openDateWheelPicker,
                     ),
                   ),
-                  // Calendar + Recent Edits (top 20 sorted by last updated).
-                  Expanded(
-                    child: CustomScrollView(
-                      physics: const BouncingScrollPhysics(
-                        parent: AlwaysScrollableScrollPhysics(),
-                      ),
-                      slivers: [
-                        SliverToBoxAdapter(
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-                            child: JalaliCalendarCard(
-                              focusedDate: _focusedDate,
-                              indicators: _monthIndicators,
-                              onMonthChanged: (dt) {
-                                setState(() => _focusedDate = dt);
-                                _refresh();
-                              },
-                              onDayTap: _openDay,
-                              onOpenDateWheel: _openDateWheelPicker,
-                            ),
+                ),
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.history_rounded,
+                          size: 18,
+                          color: p.accent,
+                        ),
+                        const SizedBox(width: 7),
+                        Text(
+                          l.recentEditsTitle,
+                          style: TextStyle(
+                            color: p.ink,
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
-                        SliverToBoxAdapter(
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(20, 18, 20, 8),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  Icons.history_rounded,
-                                  size: 18,
-                                  color: p.accent,
-                                ),
-                                const SizedBox(width: 7),
-                                Text(
-                                  l.recentEditsTitle,
-                                  style: TextStyle(
-                                    color: p.ink,
-                                    fontSize: 14.5,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                if (_recentEntries.isNotEmpty)
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 2,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: p.accent.withValues(alpha: 0.16),
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                    child: Text(
-                                      context.isPersian
-                                          ? DiaryDateKey.toPersianDigits(
-                                              '${_recentEntries.length}',
-                                            )
-                                          : '${_recentEntries.length}',
-                                      style: TextStyle(
-                                        color: p.accent,
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ),
-                                const Spacer(),
-                                if (_activeTagFilter != null)
-                                  LiquidGlassSurface(
-                                    borderRadius: 14,
-                                    tintOverride: p.accent,
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 5,
-                                    ),
-                                    onTap: () {
-                                      setState(() => _activeTagFilter = null);
-                                      _refresh();
-                                    },
-                                    stretchOnTouch: true,
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Text(
-                                          '#$_activeTagFilter',
-                                          style: TextStyle(
-                                            color: p.ink,
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                        const SizedBox(width: 4),
-                                        Icon(
-                                          Icons.close_rounded,
-                                          size: 14,
-                                          color: p.ink,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                              ],
+                        const SizedBox(width: 8),
+                        if (_recentEntries.isNotEmpty)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2,
                             ),
-                          ),
-                        ),
-                        if (_recentEntries.isEmpty)
-                          SliverToBoxAdapter(
-                            child: Padding(
-                              padding:
-                                  const EdgeInsets.fromLTRB(16, 6, 16, 108),
-                              child: LiquidGlassSurface(
-                                borderRadius: 22,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 20,
-                                  vertical: 28,
-                                ),
-                                child: Text(
-                                  l.recentEditsEmpty,
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    color: p.inkMuted,
-                                    fontSize: 13.5,
-                                    height: 1.6,
-                                  ),
-                                ),
+                            decoration: BoxDecoration(
+                              color: p.accent.withValues(alpha: 0.16),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(
+                              context.isPersian
+                                  ? DiaryDateKey.toPersianDigits(
+                                      '${_recentEntries.length}',
+                                    )
+                                  : '${_recentEntries.length}',
+                              style: TextStyle(
+                                color: p.accent,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
-                          )
-                        else
-                          SliverPadding(
-                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 108),
-                            sliver: SliverList.separated(
-                              itemCount: _recentEntries.length,
-                              separatorBuilder: (_, __) =>
-                                  const SizedBox(height: 11),
-                              itemBuilder: (_, idx) {
-                                final entry = _recentEntries[idx];
-                                return Dismissible(
-                                  key: ValueKey('recent_${entry.dateKey}'),
-                                  direction: DismissDirection.endToStart,
-                                  confirmDismiss: (_) =>
-                                      _confirmAndDeleteEntry(entry),
-                                  background: Container(
-                                    alignment: AlignmentDirectional.centerEnd,
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 22,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: p.danger.withValues(alpha: 0.22),
-                                      borderRadius: BorderRadius.circular(22),
-                                      border: Border.all(
-                                        color: p.danger.withValues(alpha: 0.45),
-                                      ),
-                                    ),
-                                    child: Icon(
-                                      Icons.delete_outline_rounded,
-                                      color: p.danger,
-                                      size: 24,
-                                    ),
+                          ),
+                        const Spacer(),
+                        if (_activeTagFilter != null)
+                          LiquidGlassSurface(
+                            borderRadius: 14,
+                            tintOverride: p.accent,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            onTap: () {
+                              setState(() => _activeTagFilter = null);
+                              _refresh();
+                            },
+                            stretchOnTouch: true,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  '#$_activeTagFilter',
+                                  style: TextStyle(
+                                    color: p.ink,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
                                   ),
-                                  child: _RecentEntryCard(
-                                    entry: entry,
-                                    onTap: () => _openDay(entry.dateKey),
-                                    onDeleteTap: () =>
-                                        _confirmAndDeleteEntry(entry),
-                                    onTagTap: (tag) {
-                                      setState(() => _activeTagFilter = tag);
-                                      _refresh();
-                                    },
-                                  ),
-                                );
-                              },
+                                ),
+                                const SizedBox(width: 4),
+                                Icon(
+                                  Icons.close_rounded,
+                                  size: 14,
+                                  color: p.ink,
+                                ),
+                              ],
                             ),
                           ),
                       ],
                     ),
                   ),
-                ],
+                ),
+                if (_recentEntries.isEmpty)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        16,
+                        6,
+                        16,
+                        bottomInset + 116,
+                      ),
+                      child: LiquidGlassSurface.card(
+                        borderRadius: 22,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 28,
+                        ),
+                        child: Text(
+                          l.recentEditsEmpty,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: p.inkMuted,
+                            fontSize: 13.5,
+                            height: 1.6,
+                          ),
+                        ),
+                      ),
+                    ),
+                  )
+                else
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      4,
+                      16,
+                      bottomInset + 116,
+                    ),
+                    sliver: SliverList.separated(
+                      itemCount: _recentEntries.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 11),
+                      itemBuilder: (_, idx) {
+                        final entry = _recentEntries[idx];
+                        return Dismissible(
+                          key: ValueKey('recent_${entry.dateKey}'),
+                          direction: DismissDirection.endToStart,
+                          confirmDismiss: (_) => _confirmAndDeleteEntry(entry),
+                          background: Container(
+                            alignment: AlignmentDirectional.centerEnd,
+                            padding: const EdgeInsets.symmetric(horizontal: 22),
+                            decoration: BoxDecoration(
+                              color: p.danger.withValues(alpha: 0.22),
+                              borderRadius: BorderRadius.circular(22),
+                              border: Border.all(
+                                color: p.danger.withValues(alpha: 0.45),
+                              ),
+                            ),
+                            child: Icon(
+                              Icons.delete_outline_rounded,
+                              color: p.danger,
+                              size: 24,
+                            ),
+                          ),
+                          child: _RecentEntryCard(
+                            entry: entry,
+                            onTap: () => _openDay(entry.dateKey),
+                            onDeleteTap: () => _confirmAndDeleteEntry(entry),
+                            onTagTap: (tag) {
+                              setState(() => _activeTagFilter = tag);
+                              _refresh();
+                            },
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            ),
+
+// Soft top & bottom progressive edge veils behind floating glass bars.
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: LiquidScrollEdgeFade(
+                isTop: true,
+                height: topInset + 72,
               ),
             ),
-            // Floating Liquid Glass action orb for today's entry.
+            Positioned(
+              bottom: 0,
+              left: 0,
+              right: 0,
+              child: LiquidScrollEdgeFade(
+                isTop: false,
+                height: bottomInset + 84,
+              ),
+            ),
+
+// Floating premium iOS 27 top header bar sharing one backdrop group.
+            Positioned(
+              top: topInset + 10,
+              left: 16,
+              right: 16,
+              child: LiquidGlassScope(
+                quality: GlassQuality.premium,
+                child: Row(
+                  children: [
+                    LiquidGlassSurface(
+                      borderRadius: 24,
+                      padding: const EdgeInsetsDirectional.fromSTEB(
+                        10,
+                        8,
+                        15,
+                        8,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Image.asset(
+                            'assets/images/shab_negar_emblem.png',
+                            width: 26,
+                            height: 26,
+                            fit: BoxFit.contain,
+                            filterQuality: FilterQuality.high,
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            l.appTitle,
+                            style: TextStyle(
+                              color: p.ink,
+                              fontSize: 17.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Spacer(),
+                    LiquidGlassPillGroup(
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          ThemeSwitcher(
+                            builder: (switcherContext) {
+                              return LiquidGlassIconButton(
+                                grouped: true,
+                                size: 38,
+                                iconSize: 19,
+                                icon: p.isLight
+                                    ? Icons.dark_mode_outlined
+                                    : Icons.light_mode_outlined,
+                                iconColor: p.ink,
+                                onTap: () {
+                                  final nextBrightness = p.isLight
+                                      ? Brightness.dark
+                                      : Brightness.light;
+                                  widget.prefsService
+                                      .setBrightness(nextBrightness);
+                                  ThemeSwitcher.of(switcherContext).changeTheme(
+                                    theme: AppTheme.build(nextBrightness),
+                                    isReversed: !p.isLight,
+                                  );
+                                },
+                              );
+                            },
+                          ),
+                          const SizedBox(width: 4),
+                          LiquidGlassIconButton(
+                            grouped: true,
+                            size: 38,
+                            iconSize: 19,
+                            icon: Icons.translate_rounded,
+                            iconColor: p.ink,
+                            onTap: widget.onToggleLocale,
+                          ),
+                          const SizedBox(width: 4),
+                          _isImportingBackup
+                              ? SizedBox.square(
+                                  dimension: 38,
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(10),
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: p.accent,
+                                    ),
+                                  ),
+                                )
+                              : LiquidGlassIconButton(
+                                  grouped: true,
+                                  size: 38,
+                                  iconSize: 19,
+                                  tooltip: l.backupRestore,
+                                  icon: Icons.file_download_outlined,
+                                  iconColor: p.ink,
+                                  onTap: _handleImportBackup,
+                                ),
+                          const SizedBox(width: 4),
+                          _isExportingBackup
+                              ? SizedBox.square(
+                                  dimension: 38,
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(10),
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: p.accent,
+                                    ),
+                                  ),
+                                )
+                              : LiquidGlassIconButton(
+                                  grouped: true,
+                                  size: 38,
+                                  iconSize: 19,
+                                  tooltip: l.backupExport,
+                                  icon: Icons.file_upload_outlined,
+                                  iconColor: p.ink,
+                                  onTap: _handleExportBackup,
+                                ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
+// Floating clear crystal compose orb with elastic droplet physics.
             PositionedDirectional(
-              bottom: 24,
+              bottom: bottomInset + 22,
               end: 20,
-              child: SafeArea(
-                top: false,
-                child: LiquidGlassSurface(
-                  isCircular: true,
-                  variant: GlassVariant.clear,
-                  tintOverride: p.accent,
-                  stretchOnTouch: true,
-                  onTap: () => _openDay(DiaryDateKey.todayKey()),
-                  child: SizedBox.square(
-                    dimension: 60,
-                    child: Icon(Icons.edit_rounded, color: p.ink, size: 26),
-                  ),
+              child: LiquidGlassSurface(
+                isCircular: true,
+                variant: GlassVariant.clear,
+                quality: GlassQuality.premium,
+                tintOverride: p.accent,
+                stretchOnTouch: true,
+                inflateOnTouch: true,
+                onTap: () => _openDay(DiaryDateKey.todayKey()),
+                child: SizedBox.square(
+                  dimension: 62,
+                  child: Icon(Icons.edit_rounded, color: p.ink, size: 26),
                 ),
               ),
             ),
@@ -676,7 +708,7 @@ class _RecentEntryCard extends StatelessWidget {
     final hasVideo = entry.markdownContent.contains('::media[video|');
     final hasAudio = entry.markdownContent.contains('::media[audio|');
 
-    return LiquidGlassSurface(
+    return LiquidGlassSurface.card(
       borderRadius: 22,
       padding: const EdgeInsets.fromLTRB(14, 13, 12, 13),
       tintOverride: entry.mood?.color,
@@ -751,9 +783,10 @@ class _RecentEntryCard extends StatelessWidget {
                           ),
                         ),
                       const SizedBox(width: 4),
-                      InkWell(
-                        borderRadius: BorderRadius.circular(8),
+                      LiquidSpringInteraction(
                         onTap: onDeleteTap,
+                        borderRadius: BorderRadius.circular(10),
+                        maxDragOffset: 2.5,
                         child: Tooltip(
                           message: l.deleteDayTooltip,
                           child: Padding(
@@ -801,8 +834,10 @@ class _RecentEntryCard extends StatelessWidget {
                       runSpacing: 4,
                       children: [
                         for (final tag in entry.tags)
-                          GestureDetector(
+                          LiquidSpringInteraction(
                             onTap: () => onTagTap(tag),
+                            borderRadius: BorderRadius.circular(8),
+                            maxDragOffset: 2.0,
                             child: Container(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 8,

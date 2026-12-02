@@ -625,10 +625,10 @@ packages:
     dependency: "direct main"
     description:
       name: liquid_glass_widgets
-      sha256: "76f9b2f27fcfafb0e9024fa156c7abaf0009083e3864a329ce3b23d25d1aeb1b"
+      sha256: b109b702b4c14ac2301b6ac9af1e822aac28d42b22ff4723cd80210321f7356e
       url: "https://mirror-flutter.runflare.com"
     source: hosted
-    version: "1.23.0"
+    version: "1.24.0"
   logging:
     dependency: transitive
     description:

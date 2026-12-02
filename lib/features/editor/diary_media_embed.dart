@@ -31,7 +31,7 @@ class DiaryDividerEmbedBuilder extends quill.EmbedBuilder {
 }
 
 /// Renders local Audio, Video, and Image attachments directly inside the Quill
-/// rich-text canvas with inline Play/Preview, Replace, and Delete actions.
+/// rich-text canvas with reliable Play/Preview, Replace, and Delete actions.
 class DiaryMediaEmbedBuilder extends quill.EmbedBuilder {
   final IDiaryRepository repository;
   final MediaVaultService vaultService;
@@ -53,8 +53,11 @@ class DiaryMediaEmbedBuilder extends quill.EmbedBuilder {
     final readOnly = embedContext.readOnly;
     final meta = DiaryDocumentCodec.decodeMediaPayload(node.value.data);
 
+    bool matchesThisMedia(dynamic payload) =>
+        DiaryDocumentCodec.decodeMediaPayload(payload).id == meta.id;
+
     return _EmbeddedMediaCard(
-      key: ValueKey('embed_${meta.id}_${node.documentOffset}'),
+      key: ValueKey('embed_${meta.id}'),
       mediaId: meta.id,
       mediaType: meta.type,
       fallbackTitle: meta.title,
@@ -62,13 +65,10 @@ class DiaryMediaEmbedBuilder extends quill.EmbedBuilder {
       repository: repository,
       vaultService: vaultService,
       onDelete: () {
-        final offset = node.documentOffset;
-        final length = node.length;
-        controller.replaceText(
-          offset,
-          length,
-          '',
-          TextSelection.collapsed(offset: offset),
+        DiaryDocumentCodec.removeCustomEmbed(
+          controller,
+          embedKey: DiaryDocumentCodec.mediaEmbedKey,
+          matches: matchesThisMedia,
         );
       },
       onReplace: onReplaceMedia == null
@@ -81,18 +81,11 @@ class DiaryMediaEmbedBuilder extends quill.EmbedBuilder {
                 type: replacement.type,
                 title: replacement.title,
               );
-              final offset = node.documentOffset;
-              final length = node.length;
-              controller.replaceText(
-                offset,
-                length,
-                quill.BlockEmbed.custom(
-                  quill.CustomBlockEmbed(
-                    DiaryDocumentCodec.mediaEmbedKey,
-                    newPayload,
-                  ),
-                ),
-                TextSelection.collapsed(offset: offset + 1),
+              DiaryDocumentCodec.replaceCustomEmbed(
+                controller,
+                embedKey: DiaryDocumentCodec.mediaEmbedKey,
+                matches: matchesThisMedia,
+                newPayload: newPayload,
               );
             },
     );
@@ -180,57 +173,72 @@ class _EmbeddedMediaCardState extends State<_EmbeddedMediaCard> {
           margin: const EdgeInsets.symmetric(vertical: 10),
           padding: const EdgeInsets.all(10),
           borderRadius: 20,
-          onTap: file == null ? null : () => _openPreview(context, file, title),
           child: Row(
             children: [
-              if (widget.mediaType == MediaType.image && file != null)
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: Image.file(
-                    file,
-                    width: 54,
-                    height: 54,
-                    fit: BoxFit.cover,
-                    cacheWidth: 162,
-                  ),
-                )
-              else
-                Container(
-                  width: 46,
-                  height: 46,
-                  decoration: BoxDecoration(
-                    color: p.accent.withValues(alpha: 0.18),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Icon(icon, color: p.accent, size: 24),
-                ),
-              const SizedBox(width: 12),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      file == null &&
-                              snapshot.connectionState == ConnectionState.done
-                          ? l.mediaMissingFile
-                          : actionLabel,
-                      style: TextStyle(
-                        color: p.ink,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 13.5,
-                      ),
-                    ),
-                    if (title.isNotEmpty) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: p.inkMuted, fontSize: 12),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: file == null
+                      ? null
+                      : () => _openPreview(context, file, title),
+                  child: Row(
+                    children: [
+                      if (widget.mediaType == MediaType.image && file != null)
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: Image.file(
+                            file,
+                            width: 54,
+                            height: 54,
+                            fit: BoxFit.cover,
+                            cacheWidth: 162,
+                          ),
+                        )
+                      else
+                        Container(
+                          width: 46,
+                          height: 46,
+                          decoration: BoxDecoration(
+                            color: p.accent.withValues(alpha: 0.18),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Icon(icon, color: p.accent, size: 24),
+                        ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              file == null &&
+                                      snapshot.connectionState ==
+                                          ConnectionState.done
+                                  ? l.mediaMissingFile
+                                  : actionLabel,
+                              style: TextStyle(
+                                color: p.ink,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13.5,
+                              ),
+                            ),
+                            if (title.isNotEmpty) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: p.inkMuted,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
                       ),
                     ],
-                  ],
+                  ),
                 ),
               ),
               if (!widget.readOnly) ...[
@@ -256,7 +264,16 @@ class _EmbeddedMediaCardState extends State<_EmbeddedMediaCard> {
                   ),
                 ),
               ] else
-                Icon(Icons.open_in_full_rounded, size: 17, color: p.inkMuted),
+                GestureDetector(
+                  onTap: file == null
+                      ? null
+                      : () => _openPreview(context, file, title),
+                  child: Icon(
+                    Icons.open_in_full_rounded,
+                    size: 17,
+                    color: p.inkMuted,
+                  ),
+                ),
             ],
           ),
         );

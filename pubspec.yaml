@@ -35,7 +35,7 @@ dependencies:
   video_player: ^2.9.2
 
   flutter_quill: ^11.6.0
-  liquid_glass_widgets: ^1.23.0
+  liquid_glass_widgets: ^1.24.0
   animated_theme_switcher: ^2.0.10
 
   flutter_local_notifications: '>=19.5.0 <20.0.0'

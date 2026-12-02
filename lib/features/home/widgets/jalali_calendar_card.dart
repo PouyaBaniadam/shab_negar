@@ -3,11 +3,13 @@ import 'package:shamsi_date/shamsi_date.dart';
 import '../../../core/theme/diary_palette.dart';
 import '../../../core/utils/jalali_calendar_helper.dart';
 import '../../../core/widgets/liquid_glass_surface.dart';
+import '../../../core/widgets/liquid_spring_interaction.dart';
 import '../../../domain/models/mood.dart';
 import '../../../l10n/l10n_extension.dart';
 
-/// Adaptive calendar card: renders Jalali in Persian (`fa`) and Gregorian in English (`en`),
-/// locks all dates after today, and lets users open the iOS 3D Wheel Date Picker.
+/// Adaptive calendar card: renders Jalali in Persian (`fa`) and Gregorian in
+/// English (`en`), locks future dates, and provides elastic spring feedback on
+/// navigation controls and date cells.
 class JalaliCalendarCard extends StatelessWidget {
   final DateTime focusedDate;
   final Map<String, DiaryMood?> indicators;
@@ -126,64 +128,73 @@ class JalaliCalendarCard extends StatelessWidget {
     final totalCells = leadingEmpty + daysInMonth;
     final rowCount = (totalCells / 7).ceil();
 
-    return LiquidGlassSurface(
+    return LiquidGlassSurface.hero(
       borderRadius: 26,
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
       child: Column(
         children: [
           Row(
             children: [
-              IconButton(
-                onPressed: () => _stepMonth(isPersian, -1),
-                icon: Icon(Icons.chevron_left_rounded, color: p.ink),
-                visualDensity: VisualDensity.compact,
+              LiquidGlassSurface.grouped(
+                isCircular: true,
+                onTap: () => _stepMonth(isPersian, -1),
+                child: SizedBox.square(
+                  dimension: 34,
+                  child:
+                      Icon(Icons.chevron_left_rounded, color: p.ink, size: 22),
+                ),
               ),
               Expanded(
                 child: Center(
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(14),
+                  child: LiquidGlassSurface.grouped(
+                    borderRadius: 16,
                     onTap: onOpenDateWheel,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            headerTitle,
-                            style: TextStyle(
-                              color: p.ink,
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                            ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 13,
+                      vertical: 7,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          headerTitle,
+                          style: TextStyle(
+                            color: p.ink,
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w700,
                           ),
-                          if (onOpenDateWheel != null) ...[
-                            const SizedBox(width: 5),
-                            Icon(
-                              Icons.unfold_more_rounded,
-                              size: 18,
-                              color: p.accent,
-                            ),
-                          ],
+                        ),
+                        if (onOpenDateWheel != null) ...[
+                          const SizedBox(width: 5),
+                          Icon(
+                            Icons.unfold_more_rounded,
+                            size: 17,
+                            color: p.accent,
+                          ),
                         ],
-                      ),
+                      ],
                     ),
                   ),
                 ),
               ),
-              IconButton(
-                onPressed: canGoNext ? () => _stepMonth(isPersian, 1) : null,
-                icon: Icon(
-                  Icons.chevron_right_rounded,
-                  color: canGoNext ? p.ink : p.inkMuted.withValues(alpha: 0.25),
+              Opacity(
+                opacity: canGoNext ? 1.0 : 0.35,
+                child: LiquidGlassSurface.grouped(
+                  isCircular: true,
+                  onTap: canGoNext ? () => _stepMonth(isPersian, 1) : null,
+                  child: SizedBox.square(
+                    dimension: 34,
+                    child: Icon(
+                      Icons.chevron_right_rounded,
+                      color: p.ink,
+                      size: 22,
+                    ),
+                  ),
                 ),
-                visualDensity: VisualDensity.compact,
               ),
             ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 10),
           Row(
             children: [
               for (final wd in weekdays)
@@ -229,61 +240,67 @@ class JalaliCalendarCard extends StatelessWidget {
                               ? DiaryDateKey.toPersianDigits('$day')
                               : '$day';
 
-                          return GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: isFuture ? null : () => onDayTap(key),
-                            child: Container(
-                              height: 40,
-                              margin: const EdgeInsets.all(2),
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(12),
-                                color: isFuture
-                                    ? Colors.transparent
-                                    : isToday
-                                        ? p.accent.withValues(
-                                            alpha: p.isLight ? 0.22 : 0.30,
-                                          )
-                                        : (hasEntry
-                                            ? cellColor.withValues(
-                                                alpha: (mood?.isDarkTone ??
-                                                        false)
-                                                    ? (p.isLight ? 0.22 : 0.55)
-                                                    : (p.isLight ? 0.16 : 0.22),
-                                              )
-                                            : Colors.transparent),
-                                border: isToday
-                                    ? Border.all(color: p.accent, width: 1.3)
-                                    : null,
-                              ),
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Text(
-                                    dayText,
-                                    style: TextStyle(
-                                      color: isFuture
-                                          ? p.inkMuted.withValues(alpha: 0.28)
-                                          : (isToday ? p.accent : p.ink),
-                                      fontSize: 13.5,
-                                      fontWeight: isToday || hasEntry
-                                          ? FontWeight.w700
-                                          : FontWeight.w500,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Container(
-                                    width: 5.5,
-                                    height: 5.5,
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      color: hasEntry
-                                          ? dotColor
-                                          : Colors.transparent,
-                                    ),
-                                  ),
-                                ],
-                              ),
+                          final cell = Container(
+                            height: 40,
+                            margin: const EdgeInsets.all(2),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(13),
+                              color: isFuture
+                                  ? Colors.transparent
+                                  : isToday
+                                      ? p.accent.withValues(
+                                          alpha: p.isLight ? 0.22 : 0.30,
+                                        )
+                                      : (hasEntry
+                                          ? cellColor.withValues(
+                                              alpha: (mood?.isDarkTone ?? false)
+                                                  ? (p.isLight ? 0.22 : 0.55)
+                                                  : (p.isLight ? 0.16 : 0.22),
+                                            )
+                                          : Colors.transparent),
+                              border: isToday
+                                  ? Border.all(color: p.accent, width: 1.3)
+                                  : null,
                             ),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(
+                                  dayText,
+                                  style: TextStyle(
+                                    color: isFuture
+                                        ? p.inkMuted.withValues(alpha: 0.28)
+                                        : (isToday ? p.accent : p.ink),
+                                    fontSize: 13.5,
+                                    fontWeight: isToday || hasEntry
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Container(
+                                  width: 5.5,
+                                  height: 5.5,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: hasEntry
+                                        ? dotColor
+                                        : Colors.transparent,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+
+                          if (isFuture) return cell;
+
+                          return LiquidSpringInteraction(
+                            onTap: () => onDayTap(key),
+                            borderRadius: BorderRadius.circular(13),
+                            inflateOnPress: true,
+                            scaleDelta: 0.08,
+                            maxDragOffset: 2.5,
+                            child: cell,
                           );
                         },
                       ),
