@@ -106,5 +106,6 @@
   "reminderChannelName": "یادآور روزانه",
   "reminderChannelDesc": "یادآوری ساعت ۱۰ شب در صورت ثبت نکردن خاطره امروز",
   "reminderNotificationTitle": "شب‌نگار منتظر توئه",
-  "reminderNotificationBody": "امروز هنوز چیزی ننوشتی! می‌خوای خاطرات امروز رو ثبت کنی؟"
+  "reminderNotificationBody": "امروز هنوز چیزی ننوشتی! می‌خوای خاطرات امروز رو ثبت کنی؟",
+  "backupInvalidFile": "فایل انتخاب‌شده معتبر نیست. لطفاً فقط فایل بک‌آپ .shabnegar انتخاب کنید."
 }

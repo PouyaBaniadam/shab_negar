@@ -500,22 +500,51 @@ class LiquidGlassIconButton extends StatelessWidget {
   }
 }
 
-/// Presents a `GlassModalSheet` wrapped in a transparent `Material` ancestor
-/// so typography (`Vazirmatn`), ink ripples, and Material controls render properly.
+/// Presents a fast, zero-hitch Liquid Glass bottom sheet using Flutter's
+/// `showModalBottomSheet` wrapped in `LiquidGlassSurface` instead of
+/// `GlassModalSheet.show`, eliminating multi-second first-open shader/layout stalls.
 Future<T?> showLiquidGlassModalSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
   dynamic morphFrom,
   Set<GlassSheetDetent> detents = const {GlassSheetDetent.fitted},
 }) {
-  return GlassModalSheet.show<T>(
+  return showModalBottomSheet<T>(
     context: context,
-    morphFrom: morphFrom,
-    detents: detents,
-    builder: (ctx) => Material(
-      type: MaterialType.transparency,
-      child: builder(ctx),
-    ),
+    backgroundColor: Colors.transparent,
+    isScrollControlled: true,
+    useSafeArea: false,
+    builder: (ctx) {
+      final p = ctx.palette;
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+        child: LiquidGlassSurface(
+          borderRadius: 30,
+          useBackdropGroup: false,
+          padding: const EdgeInsets.only(top: 10),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 40,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 4),
+                decoration: BoxDecoration(
+                  color: p.inkMuted.withValues(alpha: 0.35),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+              Flexible(
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: builder(ctx),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
   );
 }
 

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_quill/flutter_quill.dart' as quill;
 import '../../core/theme/diary_palette.dart';
 import '../../core/widgets/liquid_glass_surface.dart';
+import '../../core/widgets/thanos_snap_deletable.dart';
 import '../../data/services/media_vault_service.dart';
 import '../../domain/models/media_attachment.dart';
 import '../../domain/repositories/i_diary_repository.dart';
@@ -32,7 +33,7 @@ class DiaryDividerEmbedBuilder extends quill.EmbedBuilder {
 }
 
 /// Renders local Audio, Video, and Image attachments directly inside the Quill
-/// rich-text canvas with reliable Play/Preview, Replace, and Delete actions.
+/// rich-text canvas with reliable Play/Preview, Replace, and Thanos-Snap Delete.
 class DiaryMediaEmbedBuilder extends quill.EmbedBuilder {
   final IDiaryRepository repository;
   final MediaVaultService vaultService;
@@ -105,7 +106,7 @@ class _EmbeddedMediaCard extends StatefulWidget {
   final IDiaryRepository repository;
   final MediaVaultService vaultService;
   final VoidCallback onDelete;
-  final VoidCallback? onReplace;
+  final Future<void> Function()? onReplace;
 
   const _EmbeddedMediaCard({
     super.key,
@@ -125,12 +126,24 @@ class _EmbeddedMediaCard extends StatefulWidget {
 }
 
 class _EmbeddedMediaCardState extends State<_EmbeddedMediaCard> {
+  final ThanosSnapController _snapCtrl = ThanosSnapController();
   late final Future<({MediaAttachment? meta, File? file})> _loadFuture;
+  bool _holdingFocusForModal = false;
 
   @override
   void initState() {
     super.initState();
     _loadFuture = _resolve();
+  }
+
+  @override
+  void dispose() {
+    // Never leave the parent QuillEditor FocusNode permanently locked if this
+    // embed is unmounted after deletion or widget rebuild.
+    if (!_holdingFocusForModal) {
+      _restoreFocusNode(widget.editorFocusNode);
+    }
+    super.dispose();
   }
 
   Future<({MediaAttachment? meta, File? file})> _resolve() async {
@@ -141,8 +154,17 @@ class _EmbeddedMediaCardState extends State<_EmbeddedMediaCard> {
     return (meta: meta, file: file);
   }
 
-  /// Blocks `QuillEditor` from requesting IME keyboard focus when the user
-  /// touches an embedded media card to preview an image, video, or audio file.
+  static void _restoreFocusNode(FocusNode? node) {
+    if (node == null) return;
+    try {
+      if (node.context != null) {
+        node.canRequestFocus = true;
+      }
+    } catch (_) {}
+  }
+
+  /// Temporarily blocks `QuillEditor` from requesting IME keyboard focus when
+  /// touching an embedded media card so the keyboard does not flash open.
   void _blockEditorKeyboardOnTouch() {
     final node = widget.editorFocusNode;
     if (node != null) {
@@ -153,16 +175,21 @@ class _EmbeddedMediaCardState extends State<_EmbeddedMediaCard> {
     SystemChannels.textInput.invokeMethod('TextInput.hide');
   }
 
-  void _restoreEditorFocusCapabilityLater() {
-    Future<void>.delayed(const Duration(milliseconds: 250), () {
-      if (mounted && widget.editorFocusNode != null) {
-        widget.editorFocusNode!.canRequestFocus = true;
+  /// Restores focus capability on the parent `FocusNode` directly without
+  /// relying on this card's `mounted` state (which becomes false after deletion).
+  void _scheduleFocusRestore([int delayMs = 200]) {
+    final node = widget.editorFocusNode;
+    if (node == null) return;
+    Future<void>.delayed(Duration(milliseconds: delayMs), () {
+      if (!_holdingFocusForModal) {
+        _restoreFocusNode(node);
       }
     });
   }
 
   Future<void> _openPreview(
       BuildContext context, File file, String title) async {
+    _holdingFocusForModal = true;
     _blockEditorKeyboardOnTouch();
     try {
       switch (widget.mediaType) {
@@ -174,9 +201,30 @@ class _EmbeddedMediaCardState extends State<_EmbeddedMediaCard> {
           await MediaDialogs.showImage(context, file: file, title: title);
       }
     } finally {
+      _holdingFocusForModal = false;
       _blockEditorKeyboardOnTouch();
-      _restoreEditorFocusCapabilityLater();
+      _scheduleFocusRestore(220);
     }
+  }
+
+  Future<void> _handleReplace() async {
+    if (widget.onReplace == null) return;
+    _holdingFocusForModal = true;
+    _blockEditorKeyboardOnTouch();
+    try {
+      await widget.onReplace!();
+    } finally {
+      _holdingFocusForModal = false;
+      _blockEditorKeyboardOnTouch();
+      _scheduleFocusRestore(220);
+    }
+  }
+
+  void _handleDeleteTap() {
+    _holdingFocusForModal = false;
+    _blockEditorKeyboardOnTouch();
+    _scheduleFocusRestore(160);
+    _snapCtrl.snap();
   }
 
   @override
@@ -199,124 +247,130 @@ class _EmbeddedMediaCardState extends State<_EmbeddedMediaCard> {
           MediaType.image => (Icons.image_rounded, l.mediaViewImage),
         };
 
-        return Listener(
-          behavior: HitTestBehavior.opaque,
-          onPointerDown: (_) => _blockEditorKeyboardOnTouch(),
-          onPointerCancel: (_) => _restoreEditorFocusCapabilityLater(),
-          child: LiquidGlassSurface(
-            isNested: true,
-            margin: const EdgeInsets.symmetric(vertical: 10),
-            padding: const EdgeInsets.all(10),
-            borderRadius: 20,
-            child: Row(
-              children: [
-                Expanded(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: file == null
-                        ? null
-                        : () => _openPreview(context, file, title),
-                    child: Row(
-                      children: [
-                        if (widget.mediaType == MediaType.image && file != null)
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(12),
-                            child: Image.file(
-                              file,
-                              width: 54,
-                              height: 54,
-                              fit: BoxFit.cover,
-                              cacheWidth: 162,
-                            ),
-                          )
-                        else
-                          Container(
-                            width: 46,
-                            height: 46,
-                            decoration: BoxDecoration(
-                              color: p.accent.withValues(alpha: 0.18),
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            child: Icon(icon, color: p.accent, size: 24),
-                          ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                file == null &&
-                                        snapshot.connectionState ==
-                                            ConnectionState.done
-                                    ? l.mediaMissingFile
-                                    : actionLabel,
-                                style: TextStyle(
-                                  color: p.ink,
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 13.5,
-                                ),
+        return ThanosSnapDeletable(
+          controller: _snapCtrl,
+          onCompleted: () {
+            widget.onDelete();
+            _restoreFocusNode(widget.editorFocusNode);
+          },
+          child: Listener(
+            behavior: HitTestBehavior.opaque,
+            onPointerDown: (_) => _blockEditorKeyboardOnTouch(),
+            onPointerUp: (_) {
+              if (!_holdingFocusForModal) _scheduleFocusRestore(160);
+            },
+            onPointerCancel: (_) {
+              if (!_holdingFocusForModal) _scheduleFocusRestore(160);
+            },
+            child: LiquidGlassSurface(
+              isNested: true,
+              margin: const EdgeInsets.symmetric(vertical: 10),
+              padding: const EdgeInsets.all(10),
+              borderRadius: 20,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: file == null
+                          ? null
+                          : () => _openPreview(context, file, title),
+                      child: Row(
+                        children: [
+                          if (widget.mediaType == MediaType.image &&
+                              file != null)
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(12),
+                              child: Image.file(
+                                file,
+                                width: 54,
+                                height: 54,
+                                fit: BoxFit.cover,
+                                cacheWidth: 162,
                               ),
-                              if (title.isNotEmpty) ...[
-                                const SizedBox(height: 2),
+                            )
+                          else
+                            Container(
+                              width: 46,
+                              height: 46,
+                              decoration: BoxDecoration(
+                                color: p.accent.withValues(alpha: 0.18),
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              child: Icon(icon, color: p.accent, size: 24),
+                            ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
                                 Text(
-                                  title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
+                                  file == null &&
+                                          snapshot.connectionState ==
+                                              ConnectionState.done
+                                      ? l.mediaMissingFile
+                                      : actionLabel,
                                   style: TextStyle(
-                                    color: p.inkMuted,
-                                    fontSize: 12,
+                                    color: p.ink,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 13.5,
                                   ),
                                 ),
+                                if (title.isNotEmpty) ...[
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: p.inkMuted,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ],
                               ],
-                            ],
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                if (!widget.readOnly) ...[
-                  if (widget.onReplace != null)
-                    IconButton(
-                      tooltip: l.replace,
-                      visualDensity: VisualDensity.compact,
-                      onPressed: () {
-                        _blockEditorKeyboardOnTouch();
-                        widget.onReplace?.call();
-                      },
-                      icon: Icon(
-                        Icons.swap_horiz_rounded,
-                        size: 19,
-                        color: p.accent,
+                        ],
                       ),
                     ),
-                  IconButton(
-                    tooltip: l.delete,
-                    visualDensity: VisualDensity.compact,
-                    onPressed: () {
-                      _blockEditorKeyboardOnTouch();
-                      widget.onDelete();
-                      _restoreEditorFocusCapabilityLater();
-                    },
-                    icon: Icon(
-                      CupertinoIcons.trash,
-                      size: 19,
-                      color: p.danger,
-                    ),
                   ),
-                ] else
-                  GestureDetector(
-                    onTap: file == null
-                        ? null
-                        : () => _openPreview(context, file, title),
-                    child: Icon(
-                      Icons.open_in_full_rounded,
-                      size: 17,
-                      color: p.inkMuted,
+                  if (!widget.readOnly) ...[
+                    if (widget.onReplace != null)
+                      IconButton(
+                        tooltip: l.replace,
+                        visualDensity: VisualDensity.compact,
+                        onPressed: _handleReplace,
+                        icon: Icon(
+                          Icons.swap_horiz_rounded,
+                          size: 19,
+                          color: p.accent,
+                        ),
+                      ),
+                    IconButton(
+                      tooltip: l.delete,
+                      visualDensity: VisualDensity.compact,
+                      onPressed: _handleDeleteTap,
+                      icon: Icon(
+                        CupertinoIcons.trash,
+                        size: 19,
+                        color: p.danger,
+                      ),
                     ),
-                  ),
-              ],
+                  ] else
+                    GestureDetector(
+                      onTap: file == null
+                          ? null
+                          : () => _openPreview(context, file, title),
+                      child: Icon(
+                        Icons.open_in_full_rounded,
+                        size: 17,
+                        color: p.inkMuted,
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         );

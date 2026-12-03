@@ -121,5 +121,6 @@
   "reminderChannelName": "Daily Reminder",
   "reminderChannelDesc": "10 PM reminder when today has no diary entry",
   "reminderNotificationTitle": "ShabNegar is waiting",
-  "reminderNotificationBody": "You haven't written anything today. Want to record today's memories?"
+  "reminderNotificationBody": "You haven't written anything today. Want to record today's memories?",
+  "backupInvalidFile": "Invalid file. Please choose a .shabnegar backup file."
 }

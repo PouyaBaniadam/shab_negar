@@ -9,20 +9,25 @@ import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
 import '../local/database_helper.dart';
 
-enum BackupMode {
-  full,
-  textOnly,
+/// Thrown when the user picks a file whose extension or binary header
+/// does not match a valid ShabNegar backup archive.
+class InvalidBackupFileException implements Exception {
+  final String message;
+  const InvalidBackupFileException([
+    this.message = 'Invalid backup file. Only .shabnegar backups are allowed.',
+  ]);
+
+  @override
+  String toString() => message;
 }
 
 class BackupStats {
   final int totalEntries;
   final int totalFullBytes;
-  final int textOnlyBytes;
 
   const BackupStats({
     required this.totalEntries,
     required this.totalFullBytes,
-    required this.textOnlyBytes,
   });
 }
 
@@ -56,18 +61,25 @@ class LocalBackupFile {
   });
 }
 
-/// Fast streaming backup engine using zero-compression `SNBK` v2 binary format
-/// with 2 clear modes (`full` = Text + Media, `textOnly` = Text Only) and full
-/// backward-compatibility with legacy ZIP v1 backups on restore.
+/// Fast streaming backup engine using zero-compression `SNBK` v2 binary format.
+/// Always exports full backups (Text + Media) into a single `.shabnegar` file,
+/// and strictly validates extensions and magic headers on restore.
 class BackupService {
   final DatabaseHelper _dbHelper;
 
   BackupService(this._dbHelper);
 
   static const List<int> _snbkMagic = [0x53, 0x4E, 0x42, 0x4B]; // "SNBK"
+  static const List<int> _zipMagic = [0x50, 0x4B]; // "PK" (legacy ZIP v1)
   static const int _snbkVersion = 2;
   static const int _streamChunkSize = 512 * 1024;
   static const int _maxMobileMemorySaveBytes = 100 * 1024 * 1024; // 100 MB
+
+  /// Returns true only for `.shabnegar` and legacy `.diarybak` files.
+  static bool isSupportedBackupFileName(String nameOrPath) {
+    final lower = nameOrPath.trim().toLowerCase();
+    return lower.endsWith('.shabnegar') || lower.endsWith('.diarybak');
+  }
 
   Future<BackupStats> inspectBackupStats() async {
     final db = await _dbHelper.database;
@@ -96,30 +108,32 @@ class BackupService {
     return BackupStats(
       totalEntries: totalEntries,
       totalFullBytes: dbSize + totalMediaBytes,
-      textOnlyBytes: dbSize,
     );
   }
 
-  /// Lists any large backups saved directly into the app's fallback folder so
-  /// users can always restore them with one tap even when Android hides /Android/data.
+  /// Lists `.shabnegar` (and legacy `.diarybak`) backups saved in known local folders.
   Future<List<LocalBackupFile>> listLocalBackups() async {
     final dirs = await _candidateLocalBackupDirs();
     final found = <LocalBackupFile>[];
     final seenPaths = <String>{};
 
     for (final dir in dirs) {
-      if (!await dir.exists()) continue;
-      await for (final entity in dir.list(followLinks: false)) {
-        if (entity is! File) continue;
-        if (!entity.path.toLowerCase().endsWith('.diarybak')) continue;
-        if (!seenPaths.add(entity.path)) continue;
-        final stat = await entity.stat();
-        found.add(LocalBackupFile(
-          file: entity,
-          name: p.basename(entity.path),
-          sizeBytes: stat.size,
-          modifiedAt: stat.modified,
-        ));
+      try {
+        if (!await dir.exists()) continue;
+        await for (final entity in dir.list(followLinks: false)) {
+          if (entity is! File) continue;
+          if (!isSupportedBackupFileName(entity.path)) continue;
+          if (!seenPaths.add(entity.path)) continue;
+          final stat = await entity.stat();
+          found.add(LocalBackupFile(
+            file: entity,
+            name: p.basename(entity.path),
+            sizeBytes: stat.size,
+            modifiedAt: stat.modified,
+          ));
+        }
+      } catch (_) {
+        // Ignore folders restricted by Android Scoped Storage.
       }
     }
 
@@ -133,7 +147,9 @@ class BackupService {
     }
   }
 
-  Future<BackupExportResult> exportBackup({required BackupMode mode}) async {
+  /// Exports a complete backup (entries, tags, and all media) to a `.shabnegar` file
+  /// and lets the user choose the destination folder via the native Save dialog.
+  Future<BackupExportResult> exportBackup() async {
     final db = await _dbHelper.database;
     await db.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)');
 
@@ -159,41 +175,37 @@ class BackupService {
         (relPath: DatabaseHelper.dbFileName, sourcePath: snapshotDbPath),
       ];
 
-      final includeMedia = mode == BackupMode.full;
-      if (includeMedia) {
-        final mediaRows =
-            await db.query('media_files', columns: ['relative_path']);
-        final seen = <String>{};
-        for (final row in mediaRows) {
-          final rel = row['relative_path'] as String?;
-          if (rel == null || rel.isEmpty) continue;
-          final normalizedRel = rel.replaceAll('\\', '/');
-          if (!seen.add(normalizedRel)) continue;
-          final fullPath = p.normalize(p.join(vaultDir.path, normalizedRel));
-          if (!p.isWithin(vaultDir.path, fullPath)) continue;
-          if (await File(fullPath).exists()) {
-            filesToPack.add((relPath: normalizedRel, sourcePath: fullPath));
-          }
+      final mediaRows =
+          await db.query('media_files', columns: ['relative_path']);
+      final seen = <String>{};
+      for (final row in mediaRows) {
+        final rel = row['relative_path'] as String?;
+        if (rel == null || rel.isEmpty) continue;
+        final normalizedRel = rel.replaceAll('\\', '/');
+        if (!seen.add(normalizedRel)) continue;
+        final fullPath = p.normalize(p.join(vaultDir.path, normalizedRel));
+        if (!p.isWithin(vaultDir.path, fullPath)) continue;
+        if (await File(fullPath).exists()) {
+          filesToPack.add((relPath: normalizedRel, sourcePath: fullPath));
         }
       }
 
       final manifestJson = jsonEncode({
         'schemaVersion': 2,
         'format': 'snbk',
-        'mode': mode.name,
-        'includeMedia': includeMedia,
+        'mode': 'full',
+        'includeMedia': true,
         'entryCount': entryCount,
         'createdAt': DateTime.now().toIso8601String(),
       });
 
-      final packedPath = p.join(workDir.path, 'packed.diarybak');
+      final packedPath = p.join(workDir.path, 'packed.tmp');
       final packedSize = await Isolate.run(
         () => _packSnbkInIsolate(packedPath, manifestJson, filesToPack),
       );
 
       final timestamp = DateTime.now().millisecondsSinceEpoch;
-      final suffix = includeMedia ? 'full' : 'text';
-      final fileName = 'shab_negar_${suffix}_$timestamp.diarybak';
+      final fileName = 'shab_negar_$timestamp.shabnegar';
 
       return await _deliverPackedFile(
         packedFile: File(packedPath),
@@ -258,6 +270,7 @@ class BackupService {
     final dirs = <Directory>[];
     if (Platform.isAndroid) {
       dirs.add(Directory('/storage/emulated/0/Download/ShabNegar'));
+      dirs.add(Directory('/storage/emulated/0/Download'));
       try {
         final extDirs = await getExternalStorageDirectories(
           type: StorageDirectory.downloads,
@@ -382,11 +395,10 @@ class BackupService {
   ) async {
     final file = File(backupFilePath);
     final raf = await file.open(mode: FileMode.read);
-    bool isSnbk = false;
 
     try {
       final header = await raf.read(4);
-      isSnbk = header.length == 4 &&
+      final isSnbk = header.length == 4 &&
           header[0] == _snbkMagic[0] &&
           header[1] == _snbkMagic[1] &&
           header[2] == _snbkMagic[2] &&
@@ -397,7 +409,9 @@ class BackupService {
         final version =
             ByteData.sublistView(versionBytes).getUint32(0, Endian.big);
         if (version != _snbkVersion) {
-          throw const FormatException('Unsupported backup format version.');
+          throw const InvalidBackupFileException(
+            'Unsupported backup format version.',
+          );
         }
 
         final manifestLenBytes = await _readExact(raf, 4);
@@ -447,9 +461,19 @@ class BackupService {
         }
 
         if (!await File(p.join(stageDirPath, expectedDbFileName)).exists()) {
-          throw const FormatException('Backup archive is missing database.');
+          throw const InvalidBackupFileException(
+            'Backup archive is missing database.',
+          );
         }
         return manifest;
+      }
+
+      // Check legacy ZIP v1 signature ("PK") before reading the whole file into RAM.
+      final isZip = header.length >= 2 &&
+          header[0] == _zipMagic[0] &&
+          header[1] == _zipMagic[1];
+      if (!isZip) {
+        throw const InvalidBackupFileException();
       }
     } finally {
       await raf.close();
@@ -466,7 +490,7 @@ class BackupService {
       if (f.name == expectedDbFileName) hasDb = true;
     }
     if (manifestFile == null || !hasDb) {
-      throw const FormatException('Invalid backup archive.');
+      throw const InvalidBackupFileException();
     }
 
     Map<String, dynamic> manifest = {'includeMedia': true};
@@ -488,17 +512,38 @@ class BackupService {
     return manifest;
   }
 
-  /// Opens the system file picker and merges the selected `.diarybak` file.
+  /// Opens the system file picker and strictly validates that the selected
+  /// file is a `.shabnegar` (or legacy `.diarybak`) backup before importing.
   Future<int?> importBackupWithOverride() async {
-    final result = await FilePicker.pickFiles(type: FileType.any);
+    final result = await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['shabnegar', 'diarybak'],
+    );
     if (result.isEmpty) return null;
-    final filePath = result.first.path;
+
+    final picked = result.first;
+    final filePath = picked.path;
     if (filePath == null) return null;
-    return importBackupFromFile(filePath);
+
+    if (!isSupportedBackupFileName(picked.name) &&
+        !isSupportedBackupFileName(filePath)) {
+      throw const InvalidBackupFileException();
+    }
+
+    return importBackupFromFile(filePath, originalFileName: picked.name);
   }
 
-  /// Merges a `.diarybak` file at [filePath] into the local vault.
-  Future<int> importBackupFromFile(String filePath) async {
+  /// Merges a backup file at [filePath] into the local vault.
+  Future<int> importBackupFromFile(
+    String filePath, {
+    String? originalFileName,
+  }) async {
+    final nameToCheck = originalFileName ?? filePath;
+    if (!isSupportedBackupFileName(nameToCheck) &&
+        !isSupportedBackupFileName(filePath)) {
+      throw const InvalidBackupFileException();
+    }
+
     final tempRoot = await getTemporaryDirectory();
     final stageDir = Directory(
       p.join(

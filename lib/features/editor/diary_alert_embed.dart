@@ -5,6 +5,7 @@ import 'package:flutter_quill/flutter_quill.dart' as quill;
 import '../../core/theme/diary_palette.dart';
 import '../../core/widgets/liquid_glass_surface.dart';
 import '../../core/widgets/liquid_spring_interaction.dart';
+import '../../core/widgets/thanos_snap_deletable.dart';
 import '../../l10n/l10n_extension.dart';
 import '../markdown/diary_media_syntax.dart';
 import 'diary_document_codec.dart';
@@ -22,139 +23,170 @@ class DiaryAlertEmbedBuilder extends quill.EmbedBuilder {
     final rawPayload = node.value.data;
     final meta = DiaryDocumentCodec.decodeAlertPayload(rawPayload);
     final style = DiaryAlertStyle.of(context, meta.type);
-    final p = context.palette;
-    final l = context.l10n;
 
     bool matchesThisAlert(dynamic payload) => payload == rawPayload;
 
-    Future<void> editAlert() async {
-      FocusManager.instance.primaryFocus?.unfocus();
-      SystemChannels.textInput.invokeMethod('TextInput.hide');
-      final updated = await DiaryAlertDialog.show(
-        context,
-        initialType: meta.type,
-        initialBody: meta.body,
-        isEditing: true,
-      );
-      if (updated == null) return;
-      final newPayload = DiaryDocumentCodec.encodeAlertPayload(
-        type: updated.type,
-        body: updated.body,
-      );
-      DiaryDocumentCodec.replaceCustomEmbed(
-        controller,
-        embedKey: DiaryDocumentCodec.alertEmbedKey,
-        matches: matchesThisAlert,
-        newPayload: newPayload,
-      );
-    }
+    return _SnappableAlertEmbed(
+      meta: meta,
+      style: style,
+      readOnly: readOnly,
+      onDelete: () {
+        DiaryDocumentCodec.removeCustomEmbed(
+          controller,
+          embedKey: DiaryDocumentCodec.alertEmbedKey,
+          matches: matchesThisAlert,
+        );
+      },
+      onEdit: () async {
+        FocusManager.instance.primaryFocus?.unfocus();
+        SystemChannels.textInput.invokeMethod('TextInput.hide');
+        final updated = await DiaryAlertDialog.show(
+          context,
+          initialType: meta.type,
+          initialBody: meta.body,
+          isEditing: true,
+        );
+        if (updated == null) return;
+        final newPayload = DiaryDocumentCodec.encodeAlertPayload(
+          type: updated.type,
+          body: updated.body,
+        );
+        DiaryDocumentCodec.replaceCustomEmbed(
+          controller,
+          embedKey: DiaryDocumentCodec.alertEmbedKey,
+          matches: matchesThisAlert,
+          newPayload: newPayload,
+        );
+      },
+    );
+  }
+}
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(14),
-        child: Material(
-          color: Colors.transparent,
-          child: Container(
-            decoration: BoxDecoration(
-              color: style.background,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: style.border, width: 1.0),
-            ),
-            child: IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Container(width: 4, color: style.accent),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 10, 12, 11),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: GestureDetector(
-                                  behavior: HitTestBehavior.opaque,
-                                  onTap: readOnly ? null : editAlert,
-                                  child: Row(
-                                    children: [
-                                      Icon(
-                                        style.icon,
-                                        size: 17,
-                                        color: style.accent,
-                                      ),
-                                      const SizedBox(width: 7),
-                                      Expanded(
-                                        child: Text(
-                                          style.label,
-                                          style: TextStyle(
-                                            color: style.accent,
-                                            fontSize: 13.5,
-                                            fontWeight: FontWeight.w700,
+class _SnappableAlertEmbed extends StatelessWidget {
+  final ({String type, String body}) meta;
+  final DiaryAlertStyle style;
+  final bool readOnly;
+  final VoidCallback onDelete;
+  final VoidCallback onEdit;
+
+  _SnappableAlertEmbed({
+    required this.meta,
+    required this.style,
+    required this.readOnly,
+    required this.onDelete,
+    required this.onEdit,
+  }) : _snapCtrl = ThanosSnapController();
+
+  final ThanosSnapController _snapCtrl;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final l = context.l10n;
+
+    return ThanosSnapDeletable(
+      controller: _snapCtrl,
+      onCompleted: onDelete,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(14),
+          child: Material(
+            color: Colors.transparent,
+            child: Container(
+              decoration: BoxDecoration(
+                color: style.background,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: style.border, width: 1.0),
+              ),
+              child: IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Container(width: 4, color: style.accent),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 10, 12, 11),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: readOnly ? null : onEdit,
+                                    child: Row(
+                                      children: [
+                                        Icon(
+                                          style.icon,
+                                          size: 17,
+                                          color: style.accent,
+                                        ),
+                                        const SizedBox(width: 7),
+                                        Expanded(
+                                          child: Text(
+                                            style.label,
+                                            style: TextStyle(
+                                              color: style.accent,
+                                              fontSize: 13.5,
+                                              fontWeight: FontWeight.w700,
+                                            ),
                                           ),
                                         ),
-                                      ),
-                                      if (!readOnly)
-                                        Icon(
-                                          Icons.edit_outlined,
-                                          size: 16,
-                                          color: style.accent
-                                              .withValues(alpha: 0.75),
-                                        ),
-                                    ],
+                                        if (!readOnly)
+                                          Icon(
+                                            Icons.edit_outlined,
+                                            size: 16,
+                                            color: style.accent
+                                                .withValues(alpha: 0.75),
+                                          ),
+                                      ],
+                                    ),
                                   ),
                                 ),
-                              ),
-                              if (!readOnly) ...[
-                                const SizedBox(width: 4),
-                                IconButton(
-                                  tooltip: l.delete,
-                                  visualDensity: VisualDensity.compact,
-                                  padding: EdgeInsets.zero,
-                                  constraints: const BoxConstraints(
-                                    minWidth: 32,
-                                    minHeight: 32,
+                                if (!readOnly) ...[
+                                  const SizedBox(width: 4),
+                                  IconButton(
+                                    tooltip: l.delete,
+                                    visualDensity: VisualDensity.compact,
+                                    padding: EdgeInsets.zero,
+                                    constraints: const BoxConstraints(
+                                      minWidth: 32,
+                                      minHeight: 32,
+                                    ),
+                                    onPressed: () => _snapCtrl.snap(),
+                                    icon: Icon(
+                                      CupertinoIcons.trash,
+                                      size: 18,
+                                      color: p.danger,
+                                    ),
                                   ),
-                                  onPressed: () {
-                                    DiaryDocumentCodec.removeCustomEmbed(
-                                      controller,
-                                      embedKey:
-                                          DiaryDocumentCodec.alertEmbedKey,
-                                      matches: matchesThisAlert,
-                                    );
-                                  },
-                                  icon: Icon(
-                                    CupertinoIcons.trash,
-                                    size: 18,
-                                    color: p.danger,
-                                  ),
-                                ),
+                                ],
                               ],
-                            ],
-                          ),
-                          if (meta.body.isNotEmpty) ...[
-                            const SizedBox(height: 6),
-                            GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTap: readOnly ? null : editAlert,
-                              child: Text(
-                                meta.body,
-                                style: TextStyle(
-                                  color: p.ink,
-                                  fontSize: 14,
-                                  height: 1.6,
+                            ),
+                            if (meta.body.isNotEmpty) ...[
+                              const SizedBox(height: 6),
+                              GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: readOnly ? null : onEdit,
+                                child: Text(
+                                  meta.body,
+                                  style: TextStyle(
+                                    color: p.ink,
+                                    fontSize: 14,
+                                    height: 1.6,
+                                  ),
                                 ),
                               ),
-                            ),
+                            ],
                           ],
-                        ],
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

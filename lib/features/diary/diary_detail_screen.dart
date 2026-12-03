@@ -14,6 +14,7 @@ import '../../core/widgets/ambient_glass_backdrop.dart';
 import '../../core/widgets/liquid_glass_surface.dart';
 import '../../core/widgets/liquid_scroll_edge_fade.dart';
 import '../../core/widgets/liquid_spring_interaction.dart';
+import '../../core/widgets/thanos_snap_deletable.dart';
 import '../../data/services/daily_reminder_service.dart';
 import '../../data/services/media_vault_service.dart';
 import '../../domain/models/diary_entry.dart';
@@ -55,6 +56,7 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
   final _tagController = TextEditingController();
   final _tagFocusNode = FocusNode();
   final _editorFocusNode = FocusNode();
+  final _pageSnapCtrl = ThanosSnapController();
   late quill.QuillController _quillController;
 
   DiaryEntry? _entry;
@@ -123,25 +125,19 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
         .replaceAll(RegExp(r'\s+'), ' ');
   }
 
-  /// Computes ranked suggestions from previously used tags based on [_tagQuery].
   List<String> _computeTagSuggestions() {
     if (_tags.length >= _maxTagsPerDay || _allKnownTags.isEmpty) {
       return const [];
     }
-
     final currentLower = _tags.map((e) => e.toLowerCase()).toSet();
     final available = _allKnownTags
         .where((t) => !currentLower.contains(t.toLowerCase()))
         .toList();
-
     if (available.isEmpty) return const [];
-
     final q = _tagQuery.toLowerCase();
     if (q.isEmpty) {
-      // Show up to 10 existing tags for instant 1-tap reuse even before typing.
       return available.take(10).toList();
     }
-
     final prefixMatches = <String>[];
     final containsMatches = <String>[];
     for (final tag in available) {
@@ -163,12 +159,9 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
   }
 
   Future<void> _loadEntry() async {
-    // Start DB queries immediately in parallel with the route transition.
     final existingFuture = widget.repository.getEntry(widget.dateKey);
     final allTagsFuture = widget.repository.getAllTags();
 
-    // Wait for the page route slide/fade transition to finish before mounting
-    // the heavy QuillEditor widget tree and triggering the native IME keyboard.
     final routeAnimation = ModalRoute.of(context)?.animation;
     if (routeAnimation != null && !routeAnimation.isCompleted) {
       final completer = Completer<void>();
@@ -264,25 +257,19 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
     }
   }
 
-  Future<T?> _showFittedMorphSheet<T>({
-    required WidgetBuilder builder,
-    dynamic morphAnchor,
-  }) {
+  Future<T?> _showFittedSheet<T>({required WidgetBuilder builder}) {
     return showLiquidGlassModalSheet<T>(
       context: context,
-      morphFrom: morphAnchor,
-      detents: const {GlassSheetDetent.fitted},
       builder: builder,
     );
   }
 
-  Future<void> _confirmAndDeleteDay({dynamic morphAnchor}) async {
+  Future<void> _confirmAndDeleteDay() async {
     _hideKeyboard();
     final p = context.palette;
     final l = context.l10n;
 
-    final confirmed = await _showFittedMorphSheet<bool>(
-      morphAnchor: morphAnchor,
+    final confirmed = await _showFittedSheet<bool>(
       builder: (ctx) => SafeArea(
         top: false,
         child: Padding(
@@ -353,8 +340,9 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
     _hideKeyboard();
     await widget.vaultService.deleteEntryAndAllMedia(widget.dateKey);
     widget.reminderService?.syncDailyReminder();
+
     if (mounted) {
-      Navigator.of(context).pop(true);
+      await _pageSnapCtrl.snap();
     }
   }
 
@@ -390,7 +378,6 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
     setState(() => _isFocusMode = !_isFocusMode);
   }
 
-  /// Plays mood-tailored tactile haptic feedback across all DiaryMood variants.
   void _playMoodHaptic(DiaryMood mood) {
     switch (mood) {
       case DiaryMood.joyful:
@@ -477,11 +464,15 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
     );
   }
 
-  Future<MediaAttachment?> _acquireMedia(
-    MediaType type, {
-    dynamic morphAnchor,
-  }) async {
+  Future<MediaAttachment?> _acquireMedia(MediaType type) async {
+    final hadKeyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 50;
     _hideKeyboard();
+// Give Android IME a brief 60ms head-start to dismiss before sliding the sheet up.
+    if (hadKeyboardOpen) {
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+      if (!mounted) return null;
+    }
+
     final l = context.l10n;
     MediaAttachment? result;
 
@@ -496,7 +487,6 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
         final src = await _pickCameraOrGallery(
           cameraLabel: l.mediaCaptureCamera,
           galleryLabel: l.mediaPickGallery,
-          morphAnchor: morphAnchor,
         );
         if (src != null) {
           result = await widget.vaultService.captureOrPickImage(
@@ -508,7 +498,6 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
         final src = await _pickCameraOrGallery(
           cameraLabel: l.mediaRecordVideo,
           galleryLabel: l.mediaPickGallery,
-          morphAnchor: morphAnchor,
         );
         if (src != null) {
           result = await widget.vaultService.captureOrPickVideo(
@@ -525,11 +514,8 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
     return result;
   }
 
-  Future<void> _insertNewMedia(
-    MediaType type, {
-    dynamic morphAnchor,
-  }) async {
-    final attachment = await _acquireMedia(type, morphAnchor: morphAnchor);
+  Future<void> _insertNewMedia(MediaType type) async {
+    final attachment = await _acquireMedia(type);
     if (attachment == null || !mounted) return;
     DiaryRichEditor.insertMediaEmbed(_quillController, attachment);
     _hideKeyboard();
@@ -541,13 +527,11 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
   Future<ImageSource?> _pickCameraOrGallery({
     required String cameraLabel,
     required String galleryLabel,
-    dynamic morphAnchor,
   }) async {
     _hideKeyboard();
     final p = context.palette;
 
-    final selected = await _showFittedMorphSheet<ImageSource>(
-      morphAnchor: morphAnchor,
+    final selected = await _showFittedSheet<ImageSource>(
       builder: (ctx) => SafeArea(
         top: false,
         child: Padding(
@@ -590,7 +574,6 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
       return;
     }
 
-    // Reuse canonical casing/spelling if this tag already exists in the vault.
     String canonical = normalized;
     for (final existing in _allKnownTags) {
       if (existing.toLowerCase() == normalized.toLowerCase()) {
@@ -647,45 +630,50 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
               if (_loading)
                 const Center(child: CircularProgressIndicator())
               else
-                ListView(
-                  physics: const BouncingScrollPhysics(
-                    parent: AlwaysScrollableScrollPhysics(),
-                  ),
-                  padding: EdgeInsets.fromLTRB(
-                    16,
-                    listTopPadding,
-                    16,
-                    listBottomPadding,
-                  ),
-                  children: [
-                    AnimatedSize(
-                      duration: const Duration(milliseconds: 280),
-                      curve: Curves.easeOutCubic,
-                      alignment: Alignment.topCenter,
-                      child: _isFocusMode
-                          ? const SizedBox.shrink()
-                          : Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                _buildMoodStrip(context, p),
-                                const SizedBox(height: 12),
-                                _buildTagsSection(context, p, l),
-                                const SizedBox(height: 14),
-                              ],
-                            ),
+                ThanosSnapDeletable(
+                  controller: _pageSnapCtrl,
+                  shrinkAfter: false,
+                  onCompleted: () => Navigator.of(context).pop(true),
+                  child: ListView(
+                    physics: const BouncingScrollPhysics(
+                      parent: AlwaysScrollableScrollPhysics(),
                     ),
-                    if (_isEditing)
-                      DiaryRichEditor(
-                        titleController: _titleController,
-                        quillController: _quillController,
-                        editorFocusNode: _editorFocusNode,
-                        repository: widget.repository,
-                        vaultService: widget.vaultService,
-                        onReplaceMedia: (type) => _acquireMedia(type),
-                      )
-                    else
-                      _buildReaderCard(p, l),
-                  ],
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      listTopPadding,
+                      16,
+                      listBottomPadding,
+                    ),
+                    children: [
+                      AnimatedSize(
+                        duration: const Duration(milliseconds: 280),
+                        curve: Curves.easeOutCubic,
+                        alignment: Alignment.topCenter,
+                        child: _isFocusMode
+                            ? const SizedBox.shrink()
+                            : Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  _buildMoodStrip(context, p),
+                                  const SizedBox(height: 12),
+                                  _buildTagsSection(context, p, l),
+                                  const SizedBox(height: 14),
+                                ],
+                              ),
+                      ),
+                      if (_isEditing)
+                        DiaryRichEditor(
+                          titleController: _titleController,
+                          quillController: _quillController,
+                          editorFocusNode: _editorFocusNode,
+                          repository: widget.repository,
+                          vaultService: widget.vaultService,
+                          onReplaceMedia: (type) => _acquireMedia(type),
+                        )
+                      else
+                        _buildReaderCard(p, l),
+                    ],
+                  ),
                 ),
               Positioned(
                 top: 0,
@@ -794,15 +782,13 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
           ),
           const SizedBox(width: 8),
           if (!_isEditing && _hasSavedEntry) ...[
-            GlassMorphTrigger(
-              builder: (ctx, anchor) => LiquidGlassIconButton(
-                size: 40,
-                iconSize: 19,
-                tooltip: l.deleteDayTooltip,
-                icon: CupertinoIcons.trash,
-                iconColor: p.danger,
-                onTap: () => _confirmAndDeleteDay(morphAnchor: anchor),
-              ),
+            LiquidGlassIconButton(
+              size: 40,
+              iconSize: 19,
+              tooltip: l.deleteDayTooltip,
+              icon: CupertinoIcons.trash,
+              iconColor: p.danger,
+              onTap: _confirmAndDeleteDay,
             ),
             const SizedBox(width: 6),
           ],
@@ -918,40 +904,14 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             for (final tag in _tags)
-              GlassMorphTrigger(
-                builder: (_, anchor) => LiquidGlassSurface.hero(
-                  borderRadius: 15,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-                  stretchOnTouch: true,
-                  onTap: _isEditing
-                      ? null
-                      : () => _openTagDaysSheet(tag, morphAnchor: anchor),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        '#$tag',
-                        style: TextStyle(
-                          color: p.accent,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      if (_isEditing) ...[
-                        const SizedBox(width: 5),
-                        GestureDetector(
-                          onTap: () => setState(() => _tags.remove(tag)),
-                          child: Icon(
-                            Icons.close_rounded,
-                            size: 14,
-                            color: p.inkMuted,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
+              _SnappableTagChip(
+                tag: tag,
+                isEditing: _isEditing,
+                palette: p,
+                onTap: _isEditing
+                    ? null
+                    : (anchor) => _openTagDaysSheet(tag, morphAnchor: anchor),
+                onDelete: () => setState(() => _tags.remove(tag)),
               ),
             if (_isEditing && canAddMoreTags)
               LiquidGlassSurface.hero(
@@ -1030,7 +990,7 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
           ],
         ),
 
-        // Instant 1-tap autocomplete suggestions from previous days' tags.
+// Instant 1-tap autocomplete suggestions from previous days' tags.
         AnimatedSize(
           duration: const Duration(milliseconds: 220),
           curve: Curves.easeOutCubic,
@@ -1164,41 +1124,82 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              GlassMorphTrigger(
-                builder: (_, anchor) => _DockGlassButton(
-                  icon: Icons.photo_camera_rounded,
-                  label: l.mediaInsertImage,
-                  onTap: () => _insertNewMedia(
-                    MediaType.image,
-                    morphAnchor: anchor,
-                  ),
-                ),
+              _DockGlassButton(
+                icon: Icons.photo_camera_rounded,
+                label: l.mediaInsertImage,
+                onTap: () => _insertNewMedia(MediaType.image),
               ),
               const SizedBox(width: 6),
-              GlassMorphTrigger(
-                builder: (_, anchor) => _DockGlassButton(
-                  icon: Icons.videocam_rounded,
-                  label: l.mediaInsertVideo,
-                  onTap: () => _insertNewMedia(
-                    MediaType.video,
-                    morphAnchor: anchor,
-                  ),
-                ),
+              _DockGlassButton(
+                icon: Icons.videocam_rounded,
+                label: l.mediaInsertVideo,
+                onTap: () => _insertNewMedia(MediaType.video),
               ),
               const SizedBox(width: 6),
-              GlassMorphTrigger(
-                builder: (_, anchor) => _DockGlassButton(
-                  icon: Icons.mic_rounded,
-                  label: l.mediaInsertAudio,
-                  tint: p.accent,
-                  onTap: () => _insertNewMedia(
-                    MediaType.audio,
-                    morphAnchor: anchor,
-                  ),
-                ),
+              _DockGlassButton(
+                icon: Icons.mic_rounded,
+                label: l.mediaInsertAudio,
+                tint: p.accent,
+                onTap: () => _insertNewMedia(MediaType.audio),
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SnappableTagChip extends StatelessWidget {
+  final String tag;
+  final bool isEditing;
+  final DiaryPalette palette;
+  final Function(dynamic)? onTap;
+  final VoidCallback onDelete;
+
+  _SnappableTagChip({
+    required this.tag,
+    required this.isEditing,
+    required this.palette,
+    this.onTap,
+    required this.onDelete,
+  }) : _snapCtrl = ThanosSnapController();
+
+  final ThanosSnapController _snapCtrl;
+
+  @override
+  Widget build(BuildContext context) {
+    return ThanosSnapDeletable(
+      controller: _snapCtrl,
+      onCompleted: onDelete,
+      child: LiquidGlassSurface.hero(
+        borderRadius: 15,
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+        stretchOnTouch: true,
+        onTap: isEditing ? null : () => onTap?.call(null),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              '#$tag',
+              style: TextStyle(
+                color: palette.accent,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            if (isEditing) ...[
+              const SizedBox(width: 5),
+              GestureDetector(
+                onTap: () => _snapCtrl.snap(),
+                child: Icon(
+                  Icons.close_rounded,
+                  size: 14,
+                  color: palette.inkMuted,
+                ),
+              ),
+            ],
+          ],
         ),
       ),
     );

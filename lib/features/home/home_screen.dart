@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:animated_theme_switcher/animated_theme_switcher.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -13,6 +14,7 @@ import '../../core/widgets/ios_wheel_date_picker_sheet.dart';
 import '../../core/widgets/liquid_glass_surface.dart';
 import '../../core/widgets/liquid_scroll_edge_fade.dart';
 import '../../core/widgets/liquid_spring_interaction.dart';
+import '../../core/widgets/thanos_snap_deletable.dart';
 import '../../data/services/app_preferences_service.dart';
 import '../../data/services/backup_service.dart';
 import '../../data/services/daily_reminder_service.dart';
@@ -111,12 +113,10 @@ class _HomeScreenState extends State<HomeScreen> {
         await widget.repository.getMonthEntryIndicators(start, end);
     final allTags = await widget.repository.getAllTags();
 
-    // Clear active tag filter if that tag no longer exists on any entry.
     if (_activeTagFilter != null && !allTags.contains(_activeTagFilter)) {
       _activeTagFilter = null;
     }
 
-    // When filtering by a tag, return all matching days without the 20-item limit.
     final entries = await widget.repository.getAllEntries(
       tagFilter: _activeTagFilter,
       limit: _activeTagFilter == null ? _recentLimit : null,
@@ -158,20 +158,24 @@ class _HomeScreenState extends State<HomeScreen> {
     await _openDay(chosenKey);
   }
 
+  /// Single-action backup export: always packs full entries + media into a
+  /// `.shabnegar` archive and directly opens the folder/save destination picker.
   Future<void> _handleExportBackup() async {
     if (_isExportingBackup || _isImportingBackup) return;
 
-    final selectedMode = await BackupOptionsSheet.show(
-      context,
-      backupService: widget.backupService,
-    );
-    if (selectedMode == null || !mounted) return;
-
     setState(() => _isExportingBackup = true);
     try {
-      final result = await widget.backupService.exportBackup(
-        mode: selectedMode,
-      );
+      final stats = await widget.backupService.inspectBackupStats();
+      if (!mounted) return;
+
+      if (stats.totalEntries == 0) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.backupNothingToExport)),
+        );
+        return;
+      }
+
+      final result = await widget.backupService.exportBackup();
       if (result.saved && mounted) {
         final msg = result.savedDirectlyToFolder && result.savedPath != null
             ? context.l10n.backupSavedToFolder(result.savedPath!)
@@ -223,6 +227,12 @@ class _HomeScreenState extends State<HomeScreen> {
           SnackBar(content: Text(context.l10n.backupImportSuccess)),
         );
       }
+    } on InvalidBackupFileException {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.backupInvalidFile)),
+        );
+      }
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -252,7 +262,9 @@ class _HomeScreenState extends State<HomeScreen> {
     await _refresh();
   }
 
-  Future<bool> _confirmAndDeleteEntry(DiaryEntry entry) async {
+  /// Opens the confirmation dialog. Actual deletion and snap effect
+  /// happens after this returns true.
+  Future<bool> _askConfirmDelete() async {
     final p = context.palette;
     final l = context.l10n;
 
@@ -315,11 +327,14 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
 
-    if (confirmed != true) return false;
+    return confirmed == true;
+  }
+
+  /// Called automatically after the Thanos snap effect completes.
+  Future<void> _performDeletion(DiaryEntry entry) async {
     await widget.vaultService.deleteEntryAndAllMedia(entry.dateKey);
     await widget.reminderService.syncDailyReminder();
     await _refresh();
-    return true;
   }
 
   Widget _buildTagsBar(BuildContext context, DiaryPalette p, dynamic l) {
@@ -337,7 +352,6 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         padding: const EdgeInsets.symmetric(horizontal: 16),
         children: [
-          // Morphed Tag Explorer trigger button showing total tag count.
           GlassMorphTrigger(
             builder: (_, anchor) => LiquidGlassSurface.card(
               borderRadius: 16,
@@ -459,8 +473,6 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ),
                 ),
-
-                // Dedicated interactive Tags bar right below the calendar.
                 if (_allTags.isNotEmpty)
                   SliverToBoxAdapter(
                     child: Padding(
@@ -468,7 +480,6 @@ class _HomeScreenState extends State<HomeScreen> {
                       child: _buildTagsBar(context, p, l),
                     ),
                   ),
-
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(20, 18, 20, 10),
@@ -594,10 +605,21 @@ class _HomeScreenState extends State<HomeScreen> {
                       separatorBuilder: (_, __) => const SizedBox(height: 11),
                       itemBuilder: (_, idx) {
                         final entry = _recentEntries[idx];
+                        final snapCtrl = ThanosSnapController();
+
                         return Dismissible(
                           key: ValueKey('recent_${entry.dateKey}'),
                           direction: DismissDirection.endToStart,
-                          confirmDismiss: (_) => _confirmAndDeleteEntry(entry),
+                          confirmDismiss: (_) async {
+                            final confirmed = await _askConfirmDelete();
+                            if (confirmed == true) {
+                              Future.delayed(const Duration(milliseconds: 150),
+                                  () {
+                                snapCtrl.snap();
+                              });
+                            }
+                            return false;
+                          },
                           background: Container(
                             alignment: AlignmentDirectional.centerEnd,
                             padding: const EdgeInsets.symmetric(horizontal: 22),
@@ -614,18 +636,21 @@ class _HomeScreenState extends State<HomeScreen> {
                               size: 24,
                             ),
                           ),
-                          child: _RecentEntryCard(
-                            entry: entry,
-                            activeTagFilter: _activeTagFilter,
-                            onTap: () => _openDay(entry.dateKey),
-                            onDeleteTap: () => _confirmAndDeleteEntry(entry),
-                            onTagTap: (tag) {
-                              setState(() {
-                                _activeTagFilter =
-                                    _activeTagFilter == tag ? null : tag;
-                              });
-                              _refresh();
-                            },
+                          child: ThanosSnapDeletable(
+                            controller: snapCtrl,
+                            onCompleted: () => _performDeletion(entry),
+                            child: _RecentEntryCard(
+                              entry: entry,
+                              activeTagFilter: _activeTagFilter,
+                              onTap: () => _openDay(entry.dateKey),
+                              onTagTap: (tag) {
+                                setState(() {
+                                  _activeTagFilter =
+                                      _activeTagFilter == tag ? null : tag;
+                                });
+                                _refresh();
+                              },
+                            ),
                           ),
                         );
                       },
@@ -804,14 +829,12 @@ class _RecentEntryCard extends StatelessWidget {
   final DiaryEntry entry;
   final String? activeTagFilter;
   final VoidCallback onTap;
-  final VoidCallback onDeleteTap;
   final ValueChanged<String> onTagTap;
 
   const _RecentEntryCard({
     required this.entry,
     required this.activeTagFilter,
     required this.onTap,
-    required this.onDeleteTap,
     required this.onTagTap,
   });
 
@@ -842,7 +865,6 @@ class _RecentEntryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final l = context.l10n;
     final accent = entry.mood?.iconColorFor(p.isLight) ?? p.accent;
     final snippet = _buildSnippet(entry.markdownContent);
 

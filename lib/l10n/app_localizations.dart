@@ -739,6 +739,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'You haven\'t written anything today. Want to record today\'s memories?'**
   String get reminderNotificationBody;
+
+  /// No description provided for @backupInvalidFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid file. Please choose a .shabnegar backup file.'**
+  String get backupInvalidFile;
 }
 
 class _AppLocalizationsDelegate

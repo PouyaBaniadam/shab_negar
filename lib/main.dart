@@ -6,6 +6,7 @@ import 'package:flutter_native_splash/flutter_native_splash.dart';
 
 import 'core/theme/app_theme.dart';
 import 'core/widgets/ambient_glass_backdrop.dart';
+import 'core/widgets/thanos_snap_deletable.dart';
 import 'data/local/database_helper.dart';
 import 'data/repositories/sqlite_diary_repository.dart';
 import 'data/services/app_preferences_service.dart';
@@ -42,6 +43,8 @@ Future<void> main() async {
     LiquidGlassWidgets.initialize().catchError((_) {}),
     AmbientGlassBackdrop.preload().catchError((_) {}),
     SiriVoiceRecorderSheet.preload().catchError((_) {}),
+    ThanosSnapDeletable.preload()
+        .catchError((_) {}), // <--- Preloading Thanos shader
     dbHelper.database.then((_) {}).catchError((_) {}),
     reminderService.initialize().catchError((_) {}),
   ]);

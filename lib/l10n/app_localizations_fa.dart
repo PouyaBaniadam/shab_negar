@@ -339,4 +339,8 @@ class AppLocalizationsFa extends AppLocalizations {
   @override
   String get reminderNotificationBody =>
       'امروز هنوز چیزی ننوشتی! می‌خوای خاطرات امروز رو ثبت کنی؟';
+
+  @override
+  String get backupInvalidFile =>
+      'فایل انتخاب‌شده معتبر نیست. لطفاً فقط فایل بک‌آپ .shabnegar انتخاب کنید.';
 }

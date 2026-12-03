@@ -339,4 +339,8 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get reminderNotificationBody =>
       'You haven\'t written anything today. Want to record today\'s memories?';
+
+  @override
+  String get backupInvalidFile =>
+      'Invalid file. Please choose a .shabnegar backup file.';
 }

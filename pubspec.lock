@@ -1074,6 +1074,14 @@ packages:
       url: "https://mirror-flutter.runflare.com"
     source: hosted
     version: "0.7.14"
+  thanos_snap_effect:
+    dependency: "direct main"
+    description:
+      name: thanos_snap_effect
+      sha256: "728595a48480c58244d9851f2182b6d43f78470074697c61e1ffc061f8a1234f"
+      url: "https://mirror-flutter.runflare.com"
+    source: hosted
+    version: "0.0.9"
   timezone:
     dependency: "direct main"
     description:
