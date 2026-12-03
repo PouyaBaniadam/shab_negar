@@ -272,7 +272,28 @@ class _DiaryEditorToolbarState extends State<DiaryEditorToolbar> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // 1. Most frequent inline text styles first.
+// 1. Undo / Redo pinned at the very front for instant access.
+          _FormatButton(
+            icon: Icons.undo_rounded,
+            tooltip: l.toolbarUndo,
+            enabled: c.hasUndo,
+            onTap: () {
+              c.undo();
+              _restoreFocus();
+            },
+          ),
+          _FormatButton(
+            icon: Icons.redo_rounded,
+            tooltip: l.toolbarRedo,
+            enabled: c.hasRedo,
+            onTap: () {
+              c.redo();
+              _restoreFocus();
+            },
+          ),
+          _ToolbarSeparator(color: p.divider),
+
+// 2. Core inline formatting & text color.
           _FormatButton(
             icon: Icons.format_bold_rounded,
             tooltip: l.toolbarBold,
@@ -291,12 +312,6 @@ class _DiaryEditorToolbarState extends State<DiaryEditorToolbar> {
             selected: styles.containsKey('underline'),
             onTap: () => _toggle(quill.Attribute.underline),
           ),
-          _FormatButton(
-            icon: Icons.format_strikethrough_rounded,
-            tooltip: l.toolbarStrikethrough,
-            selected: styles.containsKey('strike'),
-            onTap: () => _toggle(quill.Attribute.strikeThrough),
-          ),
           GlassMorphTrigger(
             builder: (_, anchor) => _ColorFormatButton(
               tooltip: l.toolbarTextColor,
@@ -304,9 +319,44 @@ class _DiaryEditorToolbarState extends State<DiaryEditorToolbar> {
               onTap: () => _openColorPickerSheet(activeColorHex, anchor),
             ),
           ),
+          _FormatButton(
+            icon: Icons.format_strikethrough_rounded,
+            tooltip: l.toolbarStrikethrough,
+            selected: styles.containsKey('strike'),
+            onTap: () => _toggle(quill.Attribute.strikeThrough),
+          ),
           _ToolbarSeparator(color: p.divider),
 
-          // 2. Headings.
+// 3. Markdown section divider (---) & daily journaling lists right up front.
+          _FormatButton(
+            icon: Icons.horizontal_rule_rounded,
+            tooltip: l.toolbarInsertDivider,
+            onTap: () {
+              widget.onInsertDivider();
+              _restoreFocus();
+            },
+          ),
+          _FormatButton(
+            icon: Icons.checklist_rounded,
+            tooltip: l.toolbarChecklist,
+            selected: listVal == 'checked' || listVal == 'unchecked',
+            onTap: () => _toggle(quill.Attribute.unchecked),
+          ),
+          _FormatButton(
+            icon: Icons.format_list_bulleted_rounded,
+            tooltip: l.toolbarBulletList,
+            selected: listVal == 'bullet',
+            onTap: () => _toggle(quill.Attribute.ul),
+          ),
+          _FormatButton(
+            icon: Icons.format_list_numbered_rounded,
+            tooltip: l.toolbarNumberedList,
+            selected: listVal == 'ordered',
+            onTap: () => _toggle(quill.Attribute.ol),
+          ),
+          _ToolbarSeparator(color: p.divider),
+
+// 4. Headings.
           _FormatButton(
             label: 'H1',
             selected: headerLevel == 1,
@@ -324,7 +374,31 @@ class _DiaryEditorToolbarState extends State<DiaryEditorToolbar> {
           ),
           _ToolbarSeparator(color: p.divider),
 
-          // 3. Physical Right / Center / Left alignment.
+// 5. Callouts, Quotes & Links.
+          GlassMorphTrigger(
+            builder: (_, anchor) => _FormatButton(
+              icon: Icons.notification_important_outlined,
+              tooltip: l.toolbarGithubAlert,
+              onTap: () => _openGithubAlertSheet(anchor),
+            ),
+          ),
+          _FormatButton(
+            icon: Icons.format_quote_rounded,
+            tooltip: l.toolbarBlockquote,
+            selected: styles.containsKey('blockquote'),
+            onTap: () => _toggle(quill.Attribute.blockQuote),
+          ),
+          GlassMorphTrigger(
+            builder: (_, anchor) => _FormatButton(
+              icon: Icons.link_rounded,
+              tooltip: l.toolbarInsertLink,
+              selected: styles.containsKey('link'),
+              onTap: () => _openLinkSheet(anchor),
+            ),
+          ),
+          _ToolbarSeparator(color: p.divider),
+
+// 6. Physical Right / Center / Left alignment.
           _FormatButton(
             icon: Icons.format_align_right_rounded,
             tooltip: l.toolbarAlignRight,
@@ -342,86 +416,6 @@ class _DiaryEditorToolbarState extends State<DiaryEditorToolbar> {
             tooltip: l.toolbarAlignLeft,
             selected: physicalAlign == 'left',
             onTap: () => _togglePhysicalAlign('left'),
-          ),
-          _ToolbarSeparator(color: p.divider),
-
-          // 4. Lists.
-          _FormatButton(
-            icon: Icons.format_list_bulleted_rounded,
-            tooltip: l.toolbarBulletList,
-            selected: listVal == 'bullet',
-            onTap: () => _toggle(quill.Attribute.ul),
-          ),
-          _FormatButton(
-            icon: Icons.format_list_numbered_rounded,
-            tooltip: l.toolbarNumberedList,
-            selected: listVal == 'ordered',
-            onTap: () => _toggle(quill.Attribute.ol),
-          ),
-          _FormatButton(
-            icon: Icons.checklist_rounded,
-            tooltip: l.toolbarChecklist,
-            selected: listVal == 'checked' || listVal == 'unchecked',
-            onTap: () => _toggle(quill.Attribute.unchecked),
-          ),
-          _ToolbarSeparator(color: p.divider),
-
-          // 5. Blocks & Insertions with droplet sheet morphs.
-          GlassMorphTrigger(
-            builder: (_, anchor) => _FormatButton(
-              icon: Icons.notification_important_outlined,
-              tooltip: l.toolbarGithubAlert,
-              onTap: () => _openGithubAlertSheet(anchor),
-            ),
-          ),
-          _FormatButton(
-            icon: Icons.format_quote_rounded,
-            tooltip: l.toolbarBlockquote,
-            selected: styles.containsKey('blockquote'),
-            onTap: () => _toggle(quill.Attribute.blockQuote),
-          ),
-          _FormatButton(
-            icon: Icons.horizontal_rule_rounded,
-            tooltip: l.toolbarInsertDivider,
-            onTap: () {
-              widget.onInsertDivider();
-              _restoreFocus();
-            },
-          ),
-          GlassMorphTrigger(
-            builder: (_, anchor) => _FormatButton(
-              icon: Icons.link_rounded,
-              tooltip: l.toolbarInsertLink,
-              selected: styles.containsKey('link'),
-              onTap: () => _openLinkSheet(anchor),
-            ),
-          ),
-          _FormatButton(
-            icon: Icons.terminal_rounded,
-            tooltip: l.toolbarInlineCode,
-            selected: styles.containsKey('code'),
-            onTap: () => _toggle(quill.Attribute.inlineCode),
-          ),
-          _ToolbarSeparator(color: p.divider),
-
-          // 6. Undo / Redo.
-          _FormatButton(
-            icon: Icons.undo_rounded,
-            tooltip: l.toolbarUndo,
-            enabled: c.hasUndo,
-            onTap: () {
-              c.undo();
-              _restoreFocus();
-            },
-          ),
-          _FormatButton(
-            icon: Icons.redo_rounded,
-            tooltip: l.toolbarRedo,
-            enabled: c.hasRedo,
-            onTap: () {
-              c.redo();
-              _restoreFocus();
-            },
           ),
         ],
       ),

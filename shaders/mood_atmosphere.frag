@@ -5,7 +5,9 @@
 // 0..1   : uResolution (width, height)
 // 2      : uTime (elapsed seconds)
 // 3      : uIsLight (1.0 = light mode, 0.0 = dark mode)
-// 4      : uCurrMoodId (0/5=neutral, 1=joyful, 2=calm, 3=grateful, 4=excited, 6=tired, 7=anxious, 8=sad, 9=angry)
+// 4      : uCurrMoodId (0/5=neutral, 1=joyful, 2=calm, 3=grateful, 4=excited,
+//                       6=tired, 7=anxious, 8=sad, 9=angry,
+//                       10=hopeful, 11=inspired, 12=nostalgic, 13=lonely)
 // 5      : uPrevMoodId
 // 6      : uTransition (0.0..1.0)
 // 7..8   : uTouchOrigin (normalized 0..1 screen coordinates)
@@ -69,22 +71,22 @@ float ridgedNoise(vec2 p) {
 }
 
 // ---------------------------------------------------------------------------
-// MOOD 1: JOYFUL (ID = 1.0)
+// MOOD 1: JOYFUL (ID = 1.0) - Crisp golden sunbeams & jewel bokeh rings
 // ---------------------------------------------------------------------------
 
 vec3 renderJoyfulScene(vec2 uv, vec2 p, float t) {
-  vec3 gold = vec3(1.00, 0.72, 0.08);
-  vec3 coral = vec3(1.00, 0.44, 0.34);
-  vec3 warmCream = vec3(1.00, 0.92, 0.68);
+  vec3 gold = vec3(1.00, 0.74, 0.10);
+  vec3 coral = vec3(1.00, 0.42, 0.34);
+  vec3 warmCream = vec3(1.00, 0.94, 0.72);
 
   vec3 skyTop = mix(
-    mix(uBaseTop, vec3(0.24, 0.14, 0.05), 0.72),
-    mix(uBaseTop, vec3(1.00, 0.95, 0.84), 0.75),
+    mix(uBaseTop, vec3(0.22, 0.12, 0.04), 0.76),
+    mix(uBaseTop, vec3(1.00, 0.96, 0.86), 0.78),
     uIsLight
   );
   vec3 skyBot = mix(
-    mix(uBaseBottom, coral * 0.25, 0.58),
-    mix(uBaseBottom, vec3(0.99, 0.83, 0.68), 0.60),
+    mix(uBaseBottom, coral * 0.24, 0.62),
+    mix(uBaseBottom, vec3(0.99, 0.82, 0.66), 0.64),
     uIsLight
   );
   vec3 col = mix(skyTop, skyBot, smoothstep(0.0, 1.0, uv.y));
@@ -94,90 +96,98 @@ vec3 renderJoyfulScene(vec2 uv, vec2 p, float t) {
   float sunDist = length(toSun);
   float sunAngle = atan(toSun.y, toSun.x);
 
-  float rayWave = sin(sunAngle * 7.0 + t * 0.45 + sin(sunAngle * 3.0 - t * 0.3) * 1.3);
-  float rays = smoothstep(-0.2, 1.0, rayWave);
-  float rayAtten = exp(-sunDist * 1.15) * (1.0 - smoothstep(0.0, 1.45, uv.y));
-  col += mix(gold, warmCream, 0.45) * rays * rayAtten * (uIsLight > 0.5 ? 0.34 : 0.42);
-  col += mix(gold, warmCream, 0.5) * exp(-sunDist * 2.1) * (uIsLight > 0.5 ? 0.40 : 0.50);
+  // Sharper prismatic sun rays using narrow band shaping
+  float rayWave = sin(sunAngle * 8.0 + t * 0.48 + sin(sunAngle * 3.0 - t * 0.3) * 1.1);
+  float rays = smoothstep(0.28, 0.96, rayWave);
+  float rayAtten = exp(-sunDist * 1.25) * (1.0 - smoothstep(0.0, 1.40, uv.y));
+  col += mix(gold, warmCream, 0.50) * rays * rayAtten * (uIsLight > 0.5 ? 0.36 : 0.46);
+  col += mix(gold, warmCream, 0.55) * exp(-sunDist * 2.5) * (uIsLight > 0.5 ? 0.42 : 0.54);
 
+  // Crisp optical lens bokeh circles with bright thin rims
   for (int layer = 0; layer < 2; layer++) {
     float fl = float(layer);
-    float scale = 3.4 + fl * 2.0;
+    float scale = 3.5 + fl * 2.1;
     vec2 gridUv = p * scale;
     gridUv.y += t * (0.16 + fl * 0.08);
-    gridUv.x += sin(t * 0.35 + fl * 2.1) * 0.32;
+    gridUv.x += sin(t * 0.35 + fl * 2.1) * 0.28;
 
     vec2 cellId = floor(gridUv);
     vec2 cellUv = fract(gridUv) - 0.5;
     vec2 rnd = hash22(cellId + fl * 37.0);
 
-    vec2 orbPos = (rnd - 0.5) * 0.50;
+    vec2 orbPos = (rnd - 0.5) * 0.48;
     float d = length(cellUv - orbPos);
-    float radius = mix(0.12, 0.25, rnd.x);
+    float radius = mix(0.11, 0.23, rnd.x);
 
-    float disc = 1.0 - smoothstep(radius * 0.35, radius, d);
+    float disc = 1.0 - smoothstep(radius * 0.78, radius, d);
+    float ring = smoothstep(radius * 0.70, radius * 0.90, d) * (1.0 - smoothstep(radius * 0.90, radius * 1.04, d));
     float pulse = 0.65 + 0.35 * sin(t * (1.4 + rnd.y) + rnd.x * 6.2831);
     vec3 orbColor = mix(gold, mix(coral, warmCream, rnd.y), rnd.x * 0.7);
-    col += orbColor * disc * (0.26 - fl * 0.07) * pulse * (uIsLight > 0.5 ? 0.75 : 1.0);
+    col += orbColor * (disc * 0.18 + ring * 0.34 - fl * 0.04) * pulse * (uIsLight > 0.5 ? 0.78 : 1.0);
   }
 
   return col;
 }
 
 // ---------------------------------------------------------------------------
-// MOOD 2: CALM (ID = 2.0)
+// MOOD 2: CALM (ID = 2.0) - Crisp liquid caustics & sharp zen water ripples
 // ---------------------------------------------------------------------------
 
 vec3 renderCalmScene(vec2 uv, vec2 p, float t) {
-  vec3 emerald = vec3(0.00, 0.77, 0.55);
-  vec3 turquoise = vec3(0.16, 0.84, 0.80);
+  vec3 emerald = vec3(0.00, 0.80, 0.58);
+  vec3 turquoise = vec3(0.18, 0.88, 0.84);
 
   vec3 bgTop = mix(
-    mix(uBaseTop, vec3(0.02, 0.14, 0.17), 0.76),
-    mix(uBaseTop, vec3(0.84, 0.97, 0.94), 0.75),
+    mix(uBaseTop, vec3(0.02, 0.13, 0.16), 0.78),
+    mix(uBaseTop, vec3(0.84, 0.98, 0.95), 0.78),
     uIsLight
   );
   vec3 bgBot = mix(
-    mix(uBaseBottom, vec3(0.02, 0.22, 0.26), 0.72),
-    mix(uBaseBottom, vec3(0.75, 0.94, 0.91), 0.70),
+    mix(uBaseBottom, vec3(0.02, 0.22, 0.25), 0.74),
+    mix(uBaseBottom, vec3(0.74, 0.94, 0.91), 0.72),
     uIsLight
   );
   vec3 col = mix(bgTop, bgBot, smoothstep(0.0, 1.0, uv.y));
 
-  float breath = 0.5 + 0.5 * sin(t * 0.78);
   float d1 = length(p - vec2(-0.16, -0.14));
   float d2 = length(p - vec2(0.20, 0.22));
 
-  float ripples = (sin(d1 * 18.0 - t * 1.35) * exp(-d1 * 1.6) +
-                   sin(d2 * 15.0 - t * 1.15 + 1.4) * exp(-d2 * 1.7)) * 0.5;
+  // Crisp narrow concentric water crests
+  float rWave1 = pow(max(0.0, sin(d1 * 20.0 - t * 1.45)), 6.0) * exp(-d1 * 1.7);
+  float rWave2 = pow(max(0.0, sin(d2 * 17.0 - t * 1.20 + 1.4)), 6.0) * exp(-d2 * 1.8);
+  float rippleCrests = rWave1 + rWave2;
 
-  vec2 waterP = p + vec2(ripples * 0.025);
-  float causticWeb = smoothstep(0.28, 0.92, ridgedNoise(waterP * 2.1 + vec2(t * 0.08, -t * 0.06)));
-  col += mix(emerald, turquoise, 0.5) * causticWeb * (uIsLight > 0.5 ? 0.24 : 0.30) * (0.85 + 0.3 * breath);
+  // Sharp caustic filaments
+  vec2 waterP = p + vec2((rWave1 - rWave2) * 0.02);
+  float caustic = ridgedNoise(waterP * 2.4 + vec2(t * 0.09, -t * 0.07));
+  caustic = smoothstep(0.55, 0.96, caustic);
 
-  float zenHalo = exp(-length(p - vec2(0.0, -0.12)) * (1.65 - breath * 0.35));
-  col += mix(emerald, turquoise, 0.5) * zenHalo * (uIsLight > 0.5 ? 0.22 : 0.26);
+  col += mix(emerald, turquoise, 0.6) * (caustic * 0.28 + rippleCrests * 0.34) * (uIsLight > 0.5 ? 0.85 : 1.05);
+
+  float breath = 0.5 + 0.5 * sin(t * 0.78);
+  float zenHalo = exp(-length(p - vec2(0.0, -0.12)) * (1.85 - breath * 0.35));
+  col += mix(emerald, turquoise, 0.5) * zenHalo * (uIsLight > 0.5 ? 0.18 : 0.24);
 
   return col;
 }
 
 // ---------------------------------------------------------------------------
-// MOOD 3: GRATEFUL (ID = 3.0)
+// MOOD 3: GRATEFUL (ID = 3.0) - Crisp silk edge ribbons & heartbeat rings
 // ---------------------------------------------------------------------------
 
 vec3 renderGratefulScene(vec2 uv, vec2 p, float t) {
-  vec3 rose = vec3(1.00, 0.18, 0.49);
+  vec3 rose = vec3(1.00, 0.20, 0.50);
   vec3 peachGold = vec3(1.00, 0.68, 0.42);
-  vec3 blush = vec3(1.00, 0.86, 0.88);
+  vec3 blush = vec3(1.00, 0.88, 0.90);
 
   vec3 bgTop = mix(
-    mix(uBaseTop, vec3(0.20, 0.05, 0.12), 0.74),
-    mix(uBaseTop, vec3(1.00, 0.92, 0.95), 0.78),
+    mix(uBaseTop, vec3(0.20, 0.04, 0.11), 0.76),
+    mix(uBaseTop, vec3(1.00, 0.92, 0.95), 0.80),
     uIsLight
   );
   vec3 bgBot = mix(
-    mix(uBaseBottom, vec3(0.16, 0.06, 0.10), 0.70),
-    mix(uBaseBottom, vec3(1.00, 0.88, 0.84), 0.72),
+    mix(uBaseBottom, vec3(0.16, 0.05, 0.10), 0.72),
+    mix(uBaseBottom, vec3(1.00, 0.88, 0.84), 0.74),
     uIsLight
   );
   vec3 col = mix(bgTop, bgBot, smoothstep(0.0, 1.0, uv.y));
@@ -190,140 +200,123 @@ vec3 renderGratefulScene(vec2 uv, vec2 p, float t) {
   );
 
   float distCenter = length(p - vec2(0.0, -0.06));
-  float heartGlow = exp(-distCenter * (1.75 - heartbeat * 0.35));
-  col += mix(rose, peachGold, 0.45) * heartGlow * (0.28 + heartbeat * 0.18) *
+  float heartGlow = exp(-distCenter * (1.9 - heartbeat * 0.35));
+  col += mix(rose, peachGold, 0.45) * heartGlow * (0.26 + heartbeat * 0.18) *
          (uIsLight > 0.5 ? 0.85 : 1.05);
 
-  float silkFold = 0.5 + 0.5 * sin(p.y * 2.4 + sin(p.x * 2.8 + t * 0.32) * 0.65 + fbm2(p * 1.6 + t * 0.12) * 2.0);
-  col += mix(rose, peachGold, uv.x) * silkFold * silkFold * (uIsLight > 0.5 ? 0.16 : 0.22);
+  // Sharp luminous silk fold crest lines
+  float foldPhase = p.y * 3.0 + sin(p.x * 3.2 + t * 0.34) * 0.55;
+  float silkCrest = exp(-abs(sin(foldPhase)) * 7.5);
+  col += mix(rose, peachGold, uv.x) * silkCrest * (uIsLight > 0.5 ? 0.22 : 0.28);
 
-  vec2 gUv = p * 3.8 + vec2(sin(t * 0.3) * 0.25, t * 0.14);
+  vec2 gUv = p * 4.0 + vec2(sin(t * 0.3) * 0.22, t * 0.14);
   vec2 id = floor(gUv);
   vec2 gv = fract(gUv) - 0.5;
   vec2 rnd = hash22(id + 29.0);
-  float spark = smoothstep(0.16, 0.02, length(gv - (rnd - 0.5) * 0.48));
-  col += mix(rose, mix(peachGold, blush, rnd.y), rnd.x) * spark * (uIsLight > 0.5 ? 0.18 : 0.24);
+  float spark = smoothstep(0.10, 0.015, length(gv - (rnd - 0.5) * 0.46));
+  col += mix(rose, mix(peachGold, blush, rnd.y), rnd.x) * spark * (uIsLight > 0.5 ? 0.22 : 0.30);
 
   return col;
 }
 
 // ---------------------------------------------------------------------------
-// MOOD 4: EXCITED (ID = 4.0)
+// MOOD 4: EXCITED (ID = 4.0) - Razor-sharp prism aurora & diamond star glints
 // ---------------------------------------------------------------------------
 
 vec3 renderExcitedScene(vec2 uv, vec2 p, float t) {
   vec3 violet = vec3(0.55, 0.24, 1.00);
   vec3 magenta = vec3(1.00, 0.16, 0.58);
-  vec3 cyan = vec3(0.05, 0.90, 1.00);
+  vec3 cyan = vec3(0.05, 0.92, 1.00);
 
   vec3 bgTop = mix(
-    mix(uBaseTop, vec3(0.11, 0.04, 0.24), 0.78),
+    mix(uBaseTop, vec3(0.10, 0.03, 0.22), 0.80),
     mix(uBaseTop, vec3(0.93, 0.89, 1.00), 0.78),
     uIsLight
   );
   vec3 bgBot = mix(
-    mix(uBaseBottom, vec3(0.18, 0.04, 0.22), 0.75),
+    mix(uBaseBottom, vec3(0.17, 0.03, 0.21), 0.76),
     mix(uBaseBottom, vec3(0.98, 0.88, 0.97), 0.74),
     uIsLight
   );
   vec3 col = mix(bgTop, bgBot, smoothstep(0.0, 1.0, uv.y));
 
-  vec2 q = p + vec2(sin(p.y * 3.2 + t * 1.15) * 0.20, cos(p.x * 2.8 - t * 0.95) * 0.16);
-  float plasma = sin(q.x * 4.5 + t * 1.4) * cos(q.y * 4.0 - t * 1.1) * 0.5 +
-                 fbm2(q * 2.4 + vec2(t * 0.42, -t * 0.35)) * 0.8;
-  float aurora = smoothstep(-0.3, 0.95, plasma);
+  vec2 q = p + vec2(sin(p.y * 3.2 + t * 1.15) * 0.18, cos(p.x * 2.8 - t * 0.95) * 0.14);
+  float ribbonWave = sin(q.x * 3.8 + t * 1.3 + sin(q.y * 3.0 - t * 0.9));
+  float aurora = exp(-abs(ribbonWave) * 5.2);
 
-  vec3 prism = 0.5 + 0.5 * cos(vec3(0.0, 2.0, 4.0) + (q.x + q.y) * 2.6 + t * 0.9);
-  vec3 auroraCol = mix(mix(violet, magenta, prism.r), cyan, prism.b * 0.65);
-  col += auroraCol * aurora * (uIsLight > 0.5 ? 0.30 : 0.44);
+  vec3 prism = 0.5 + 0.5 * cos(vec3(0.0, 2.0, 4.0) + (q.x + q.y) * 2.8 + t * 0.9);
+  vec3 auroraCol = mix(mix(violet, magenta, prism.r), cyan, prism.b * 0.7);
+  col += auroraCol * aurora * (uIsLight > 0.5 ? 0.32 : 0.46);
 
-  vec2 sUv = p * 4.6 + vec2(cos(t * 0.4) * 0.22, t * 0.22);
+  vec2 sUv = p * 4.8 + vec2(cos(t * 0.4) * 0.22, t * 0.22);
   vec2 id = floor(sUv);
   vec2 gv = fract(sUv) - 0.5;
   vec2 rnd = hash22(id + 53.0);
 
   vec2 dVec = gv - (rnd - 0.5) * 0.44;
   float dist = length(dVec);
-  float core = smoothstep(0.11, 0.0, dist);
-  float rays = max(0.0, 1.0 - abs(dVec.x * dVec.y * 140.0)) * smoothstep(0.24, 0.02, dist);
-  float twinkle = 0.5 + 0.5 * sin(t * (3.2 + rnd.x * 2.5) + rnd.y * 6.2831);
+  float core = smoothstep(0.08, 0.0, dist);
+  float rays = max(0.0, 1.0 - abs(dVec.x * dVec.y * 190.0)) * smoothstep(0.22, 0.015, dist);
+  float twinkle = 0.5 + 0.5 * sin(t * (3.4 + rnd.x * 2.4) + rnd.y * 6.2831);
 
-  vec3 starCol = mix(cyan, mix(magenta, vec3(1.0), 0.5), rnd.x);
-  col += starCol * (core * 0.85 + rays * 0.80) * twinkle * twinkle * (uIsLight > 0.5 ? 0.30 : 0.45);
+  vec3 starCol = mix(cyan, mix(magenta, vec3(1.0), 0.55), rnd.x);
+  col += starCol * (core * 0.90 + rays * 0.95) * twinkle * twinkle * (uIsLight > 0.5 ? 0.32 : 0.48);
 
   return col;
 }
 
 // ---------------------------------------------------------------------------
 // MOOD 5 (AND DEFAULT 0): NEUTRAL (ID = 5.0 / 0.0)
-// Noctilucent silver-blue silk aurora waves, drifting stratosphere clouds
-// & weightless floating starlight dust motes
+// Sleek noctilucent silver-blue silk ribbon with crisp bright crest & starlight
 // ---------------------------------------------------------------------------
 
 vec3 renderNeutralScene(vec2 uv, vec2 p, float t) {
-  vec3 slateBlue = vec3(0.38, 0.47, 0.62);
-  vec3 silverCyan = vec3(0.56, 0.74, 0.90);
-  vec3 pearlGlow = vec3(0.82, 0.90, 1.00);
+  vec3 slateBlue = vec3(0.38, 0.49, 0.66);
+  vec3 silverCyan = vec3(0.56, 0.76, 0.94);
+  vec3 pearlGlow = vec3(0.86, 0.93, 1.00);
 
   vec3 bgTop = mix(
-    mix(uBaseTop, vec3(0.07, 0.11, 0.18), 0.76),
-    mix(uBaseTop, vec3(0.90, 0.94, 0.99), 0.78),
+    mix(uBaseTop, vec3(0.06, 0.10, 0.17), 0.78),
+    mix(uBaseTop, vec3(0.91, 0.95, 0.99), 0.80),
     uIsLight
   );
   vec3 bgBot = mix(
-    mix(uBaseBottom, vec3(0.11, 0.16, 0.25), 0.74),
-    mix(uBaseBottom, vec3(0.83, 0.89, 0.96), 0.75),
+    mix(uBaseBottom, vec3(0.10, 0.15, 0.24), 0.76),
+    mix(uBaseBottom, vec3(0.83, 0.89, 0.96), 0.76),
     uIsLight
   );
   vec3 col = mix(bgTop, bgBot, smoothstep(0.0, 1.0, uv.y));
 
-  // Undulating noctilucent silver-blue silk aurora curtains
-  float wave1 = sin(p.x * 2.6 + t * 0.42 + sin(p.y * 2.2 - t * 0.28) * 1.2);
-  float wave2 = cos(p.y * 2.8 - t * 0.36 + cos(p.x * 2.0 + t * 0.24) * 1.1);
-  float ribbon = smoothstep(-0.2, 0.95, (wave1 + wave2) * 0.5);
-  col += mix(slateBlue, silverCyan, ribbon) * ribbon * (uIsLight > 0.5 ? 0.22 : 0.28);
+  // Crisp undulating silk wave + sharp silver crest line
+  float waveCurve = p.y * 2.2 - sin(p.x * 2.5 + t * 0.40) * 0.34 - cos(p.x * 1.4 - t * 0.25) * 0.18;
+  float ribbonBody = exp(-abs(waveCurve) * 3.8);
+  float ribbonCrest = exp(-abs(waveCurve) * 22.0);
+  col += mix(slateBlue, silverCyan, 0.6) * ribbonBody * (uIsLight > 0.5 ? 0.22 : 0.26);
+  col += pearlGlow * ribbonCrest * (uIsLight > 0.5 ? 0.28 : 0.36);
 
-  // Flowing stratosphere cloud layers
-  float cloud1 = fbm2(vec2(p.x * 1.4 + t * 0.08, p.y * 2.2 - t * 0.04));
-  float cloud2 = fbm2(vec2(p.x * 2.2 - t * 0.06, p.y * 2.8 + 4.1));
-  float mist = smoothstep(0.22, 0.86, cloud1 * 0.6 + cloud2 * 0.4);
-  col = mix(col, mix(slateBlue, pearlGlow, cloud1 * 0.75), mist * (uIsLight > 0.5 ? 0.24 : 0.28));
+  vec2 haloPos = vec2(-0.18 + sin(t * 0.22) * 0.10, -0.28 + cos(t * 0.18) * 0.07);
+  col += silverCyan * exp(-length(p - haloPos) * 2.1) * (uIsLight > 0.5 ? 0.22 : 0.28);
 
-  // Soft upper-sky atmospheric moonbeam halo
-  vec2 haloPos = vec2(-0.18 + sin(t * 0.22) * 0.12, -0.28 + cos(t * 0.18) * 0.08);
-  col += silverCyan * exp(-length(p - haloPos) * 1.9) * (uIsLight > 0.5 ? 0.24 : 0.30);
-
-  // 2 parallax layers of floating silver-blue dust motes
-  for (int layer = 0; layer < 2; layer++) {
-    float fl = float(layer);
-    vec2 mUv = p * (3.8 + fl * 1.8);
-    mUv.x += t * (0.10 + fl * 0.04);
-    mUv.y += sin(t * 0.28 + mUv.x * 0.5 + fl * 2.0) * 0.24;
-
-    vec2 id = floor(mUv);
-    vec2 gv = fract(mUv) - 0.5;
-    vec2 rnd = hash22(id + fl * 61.0);
-
-    vec2 orbPos = (rnd - 0.5) * 0.50;
-    float d = length(gv - orbPos);
-    float radius = mix(0.10, 0.20, rnd.x);
-    float mote = 1.0 - smoothstep(radius * 0.25, radius, d);
-    float shimmer = 0.6 + 0.4 * sin(t * (1.2 + rnd.y) + rnd.x * 6.2831);
-
-    vec3 moteCol = mix(silverCyan, pearlGlow, rnd.y);
-    col += moteCol * mote * shimmer * (0.24 - fl * 0.06) * (uIsLight > 0.5 ? 0.80 : 1.0);
-  }
+  // Crisp pinpoint starlight dust motes
+  vec2 mUv = p * 5.2 + vec2(t * 0.10, sin(t * 0.24) * 0.18);
+  vec2 id = floor(mUv);
+  vec2 gv = fract(mUv) - 0.5;
+  vec2 rnd = hash22(id + 61.0);
+  float d = length(gv - (rnd - 0.5) * 0.48);
+  float mote = smoothstep(0.085, 0.015, d);
+  float shimmer = 0.55 + 0.45 * sin(t * (1.4 + rnd.y) + rnd.x * 6.2831);
+  col += mix(silverCyan, pearlGlow, rnd.y) * mote * shimmer * (uIsLight > 0.5 ? 0.24 : 0.34);
 
   return col;
 }
 
 // ---------------------------------------------------------------------------
-// MOOD 6: TIRED (ID = 6.0)
+// MOOD 6: TIRED (ID = 6.0) - Razor-sharp crescent moon & quiet night stars
 // ---------------------------------------------------------------------------
 
 vec3 renderTiredScene(vec2 uv, vec2 p, float t) {
   vec3 indigo = vec3(0.31, 0.27, 0.90);
-  vec3 moonLavender = vec3(0.76, 0.78, 0.98);
+  vec3 moonLavender = vec3(0.78, 0.80, 0.99);
   vec3 nightNavy = vec3(0.03, 0.04, 0.11);
 
   vec3 bgTop = mix(
@@ -345,67 +338,68 @@ vec3 renderTiredScene(vec2 uv, vec2 p, float t) {
   float dMoon = length(p - moonCenter);
   float dShadow = length(p - (moonCenter + vec2(-0.042, -0.025)));
 
+  // Tight anti-aliased crescent silhouette
   float crescent = clamp(
-    smoothstep(0.095, 0.082, dMoon) - smoothstep(0.088, 0.074, dShadow) * 0.92,
+    smoothstep(0.092, 0.087, dMoon) - smoothstep(0.085, 0.080, dShadow) * 0.96,
     0.0,
     1.0
   );
 
-  col += mix(indigo, moonLavender, 0.55) * exp(-dMoon * 2.4) * (uIsLight > 0.5 ? 0.28 : 0.36);
-  col += mix(moonLavender, vec3(1.0), 0.6) * crescent * (uIsLight > 0.5 ? 0.42 : 0.65);
+  col += mix(indigo, moonLavender, 0.55) * exp(-dMoon * 2.8) * (uIsLight > 0.5 ? 0.28 : 0.36);
+  col += mix(moonLavender, vec3(1.0), 0.65) * crescent * (uIsLight > 0.5 ? 0.45 : 0.72);
 
-  vec2 stUv = p * 7.2;
+  vec2 stUv = p * 7.5;
   vec2 id = floor(stUv);
   vec2 gv = fract(stUv) - 0.5;
   vec2 rnd = hash22(id + 71.0);
-  float d = length(gv - (rnd - 0.5) * 0.62);
-  float sleepyBlink = smoothstep(-0.2, 0.95, sin(t * (0.45 + rnd.x * 0.4) + rnd.y * 6.2831));
-  float star = smoothstep(0.065, 0.01, d) * sleepyBlink * step(0.42, rnd.x);
-  col += moonLavender * star * (uIsLight > 0.5 ? 0.28 : 0.48);
+  float d = length(gv - (rnd - 0.5) * 0.60);
+  float sleepyBlink = smoothstep(-0.1, 0.95, sin(t * (0.45 + rnd.x * 0.4) + rnd.y * 6.2831));
+  float star = smoothstep(0.055, 0.01, d) * sleepyBlink * step(0.42, rnd.x);
+  col += moonLavender * star * (uIsLight > 0.5 ? 0.30 : 0.54);
 
   return col;
 }
 
 // ---------------------------------------------------------------------------
-// MOOD 7: ANXIOUS (ID = 7.0)
+// MOOD 7: ANXIOUS (ID = 7.0) - Sharp electric interference ripples & filaments
 // ---------------------------------------------------------------------------
 
 vec3 renderAnxiousScene(vec2 uv, vec2 p, float t) {
-  vec3 amber = vec3(1.00, 0.43, 0.00);
+  vec3 amber = vec3(1.00, 0.44, 0.00);
   vec3 copper = vec3(0.88, 0.26, 0.08);
-  vec3 tenseGold = vec3(1.00, 0.68, 0.22);
+  vec3 tenseGold = vec3(1.00, 0.72, 0.26);
 
   vec3 bgTop = mix(
-    mix(uBaseTop, vec3(0.15, 0.07, 0.03), 0.78),
-    mix(uBaseTop, vec3(0.99, 0.92, 0.85), 0.76),
+    mix(uBaseTop, vec3(0.14, 0.06, 0.03), 0.80),
+    mix(uBaseTop, vec3(0.99, 0.92, 0.85), 0.78),
     uIsLight
   );
   vec3 bgBot = mix(
-    mix(uBaseBottom, vec3(0.11, 0.05, 0.04), 0.76),
-    mix(uBaseBottom, vec3(0.97, 0.87, 0.78), 0.72),
+    mix(uBaseBottom, vec3(0.11, 0.05, 0.04), 0.78),
+    mix(uBaseBottom, vec3(0.97, 0.87, 0.78), 0.74),
     uIsLight
   );
   vec3 col = mix(bgTop, bgBot, smoothstep(0.0, 1.0, uv.y));
 
   float jitterTime = t * 1.45 + sin(t * 3.4) * 0.18;
   float warpNoise = fbm2(p * 2.4 + vec2(jitterTime * 0.34, -jitterTime * 0.28));
-  vec2 warpedP = p + (warpNoise - 0.5) * 0.32;
+  vec2 warpedP = p + (warpNoise - 0.5) * 0.28;
 
-  float waveA = sin(length(warpedP - vec2(-0.2, -0.1)) * 16.0 - jitterTime * 2.6);
-  float waveB = sin(length(warpedP - vec2(0.22, 0.15)) * 18.0 - jitterTime * 2.9 + 1.7);
-  float interference = smoothstep(-0.4, 0.9, (waveA + waveB) * 0.5);
+  // Sharp pulse rings
+  float waveA = pow(max(0.0, sin(length(warpedP - vec2(-0.2, -0.1)) * 18.0 - jitterTime * 2.8)), 5.0);
+  float waveB = pow(max(0.0, sin(length(warpedP - vec2(0.22, 0.15)) * 20.0 - jitterTime * 3.1 + 1.7)), 5.0);
+  col += mix(copper, amber, 0.6) * (waveA + waveB) * 0.5 * (uIsLight > 0.5 ? 0.26 : 0.34);
 
-  col += mix(copper, amber, interference) * interference * (uIsLight > 0.5 ? 0.22 : 0.30);
-
-  float filaments = ridgedNoise(warpedP * 2.6 + vec2(jitterTime * 0.20, -jitterTime * 0.16));
-  filaments = filaments * filaments;
-  col += mix(amber, tenseGold, 0.5) * filaments * (uIsLight > 0.5 ? 0.24 : 0.34);
+  // Crisp lightning-like filament veins
+  float filaments = ridgedNoise(warpedP * 2.8 + vec2(jitterTime * 0.20, -jitterTime * 0.16));
+  filaments = filaments * filaments * filaments * filaments;
+  col += mix(amber, tenseGold, 0.55) * filaments * (uIsLight > 0.5 ? 0.30 : 0.42);
 
   return col;
 }
 
 // ---------------------------------------------------------------------------
-// MOOD 8: SAD (ID = 8.0)
+// MOOD 8: SAD (ID = 8.0) - Crisp obsidian glass raindrops with sharp glints
 // ---------------------------------------------------------------------------
 
 vec3 rainDropLayer(vec2 p, float t, float scale, float seedOffset) {
@@ -428,18 +422,21 @@ vec3 rainDropLayer(vec2 p, float t, float scale, float seedOffset) {
   y -= (gv.x - x) * (gv.x - x);
 
   vec2 dropPos = (gv - vec2(x, y)) / aspect;
-  float drop = smoothstep(0.055, 0.025, length(dropPos));
+  float dropDist = length(dropPos);
+  // Tighter, crystal-sharp raindrop meniscus
+  float drop = smoothstep(0.044, 0.022, dropDist);
+  float dropRim = smoothstep(0.046, 0.034, dropDist) * smoothstep(0.020, 0.034, dropDist);
 
   vec2 trailPos = (gv - vec2(x, t * 0.28)) / aspect;
   trailPos.y = (fract(trailPos.y * 8.0) - 0.5) / 8.0;
-  float trail = smoothstep(0.028, 0.012, length(trailPos));
-  float fogTrail = smoothstep(-0.05, 0.05, dropPos.y) * smoothstep(0.5, y, gv.y);
+  float trail = smoothstep(0.022, 0.010, length(trailPos));
+  float fogTrail = smoothstep(-0.04, 0.04, dropPos.y) * smoothstep(0.5, y, gv.y);
   trail *= fogTrail;
-  fogTrail *= smoothstep(0.05, 0.035, abs(dropPos.x));
+  fogTrail *= smoothstep(0.045, 0.030, abs(dropPos.x));
 
   vec2 normalOffset = drop * dropPos + trail * trailPos;
-  float meniscus = drop * smoothstep(-0.01, 0.04, dropPos.y) + trail * 0.45;
-  return vec3(normalOffset, meniscus + fogTrail * 0.22);
+  float meniscus = drop * smoothstep(-0.01, 0.035, dropPos.y) + dropRim * 0.65 + trail * 0.40;
+  return vec3(normalOffset, meniscus + fogTrail * 0.18);
 }
 
 vec3 renderSadScene(vec2 uv, vec2 p, float t) {
@@ -448,8 +445,8 @@ vec3 renderSadScene(vec2 uv, vec2 p, float t) {
 
   vec3 rain1 = rainDropLayer(p, t * 0.85, 3.2, 11.3);
   vec3 rain2 = rainDropLayer(p * 1.55 + vec2(1.7, -2.3), t * 0.65, 3.4, 47.9);
-  vec2 rainNormal = (rain1.xy + rain2.xy * 0.75) * 1.45;
-  float rainSpec = clamp(rain1.z + rain2.z * 0.7, 0.0, 1.0);
+  vec2 rainNormal = (rain1.xy + rain2.xy * 0.75) * 1.55;
+  float rainSpec = clamp(rain1.z + rain2.z * 0.75, 0.0, 1.0);
 
   vec2 rUv = clamp(uv + rainNormal, 0.0, 1.0);
   vec2 rP = p + rainNormal;
@@ -458,26 +455,26 @@ vec3 renderSadScene(vec2 uv, vec2 p, float t) {
 
   float mist = fbm2(rP * 1.9 + vec2(t * 0.03, -t * 0.10));
   vec3 mistTone = mix(vec3(0.16, 0.21, 0.31), vec3(0.86, 0.90, 0.95), uIsLight);
-  col = mix(col, mistTone, mist * (uIsLight > 0.5 ? 0.38 : 0.32));
+  col = mix(col, mistTone, mist * (uIsLight > 0.5 ? 0.36 : 0.30));
 
-  float moonGlow = exp(-length(rP - vec2(-0.24, -0.28)) * 2.2);
+  float moonGlow = exp(-length(rP - vec2(-0.24, -0.28)) * 2.4);
   vec3 moonColor = mix(vec3(0.32, 0.42, 0.58), vec3(0.92, 0.95, 1.00), uIsLight);
   col += moonColor * moonGlow * (uIsLight > 0.5 ? 0.26 : 0.24);
 
-  vec3 dropHighlight = mix(vec3(0.56, 0.68, 0.86), vec3(0.96, 0.98, 1.00), uIsLight);
-  col += dropHighlight * rainSpec * (uIsLight > 0.5 ? 0.30 : 0.24);
+  vec3 dropHighlight = mix(vec3(0.62, 0.75, 0.94), vec3(0.98, 0.99, 1.00), uIsLight);
+  col += dropHighlight * rainSpec * (uIsLight > 0.5 ? 0.36 : 0.30);
 
   return col;
 }
 
 // ---------------------------------------------------------------------------
-// MOOD 9: ANGRY (ID = 9.0)
+// MOOD 9: ANGRY (ID = 9.0) - Sharp magma cracks & glowing rising embers
 // ---------------------------------------------------------------------------
 
 vec3 renderAngryScene(vec2 uv, vec2 p, float t) {
   vec3 crimson = vec3(1.00, 0.12, 0.22);
   vec3 moltenOrange = vec3(1.00, 0.46, 0.05);
-  vec3 emberGold = vec3(1.00, 0.82, 0.28);
+  vec3 emberGold = vec3(1.00, 0.84, 0.30);
 
   vec3 bgTop = mix(
     vec3(0.08, 0.02, 0.03),
@@ -491,39 +488,197 @@ vec3 renderAngryScene(vec2 uv, vec2 p, float t) {
   );
 
   vec2 heatWarp = vec2(
-    sin(p.y * 12.0 - t * 3.8 + p.x * 4.0) * 0.018,
-    cos(p.x * 10.0 - t * 3.2) * 0.012
+    sin(p.y * 12.0 - t * 3.8 + p.x * 4.0) * 0.016,
+    cos(p.x * 10.0 - t * 3.2) * 0.011
   );
   vec2 hUv = clamp(uv + heatWarp, 0.0, 1.0);
   vec2 hP = p + heatWarp;
 
   vec3 col = mix(bgTop, bgBot, smoothstep(0.0, 1.0, hUv.y));
 
-  float furnace = smoothstep(0.15, 1.05, hUv.y);
+  float furnace = smoothstep(0.18, 1.05, hUv.y);
   col += mix(crimson, moltenOrange, 0.4) * furnace * (uIsLight > 0.5 ? 0.24 : 0.38);
 
-  float cracks = ridgedNoise(hP * 2.4 + vec2(sin(t * 0.3) * 0.2, t * 0.22));
-  float magmaMask = cracks * cracks * cracks;
+  float cracks = ridgedNoise(hP * 2.5 + vec2(sin(t * 0.3) * 0.2, t * 0.22));
+  float magmaMask = cracks * cracks * cracks * cracks;
   float pulse = 0.75 + 0.25 * sin(t * 2.8 + hP.y * 4.0);
-  vec3 magmaCol = mix(crimson, moltenOrange, smoothstep(0.3, 0.9, magmaMask));
-  col += magmaCol * magmaMask * pulse * (uIsLight > 0.5 ? 0.28 : 0.46);
+  vec3 magmaCol = mix(crimson, emberGold, smoothstep(0.35, 0.92, magmaMask));
+  col += magmaCol * magmaMask * pulse * (uIsLight > 0.5 ? 0.32 : 0.52);
 
   for (int layer = 0; layer < 2; layer++) {
     float fl = float(layer);
-    vec2 eUv = hP * (4.6 + fl * 2.4);
+    vec2 eUv = hP * (4.8 + fl * 2.2);
     eUv.y += t * (0.48 + fl * 0.18);
-    eUv.x += sin(t * (1.2 + fl * 0.4) + eUv.y * 0.7) * 0.34;
+    eUv.x += sin(t * (1.2 + fl * 0.4) + eUv.y * 0.7) * 0.32;
 
     vec2 id = floor(eUv);
     vec2 gv = fract(eUv) - 0.5;
     vec2 rnd = hash22(id + fl * 41.0);
 
     float d = length(gv - (rnd - 0.5) * 0.50);
-    float spark = smoothstep(0.11, 0.01, d) + exp(-d * 9.0) * 0.45;
+    float spark = smoothstep(0.085, 0.01, d) + exp(-d * 13.0) * 0.50;
     float flicker = 0.6 + 0.4 * sin(t * (5.0 + rnd.x * 4.0) + rnd.y * 6.2831);
     vec3 sparkCol = mix(crimson, mix(moltenOrange, emberGold, rnd.y), rnd.x);
-    col += sparkCol * spark * flicker * step(0.30, rnd.x) * (uIsLight > 0.5 ? 0.30 : 0.50);
+    col += sparkCol * spark * flicker * step(0.32, rnd.x) * (uIsLight > 0.5 ? 0.32 : 0.54);
   }
+
+  return col;
+}
+
+// ---------------------------------------------------------------------------
+// MOOD 10: HOPEFUL (ID = 10.0) - Crisp dawn horizon arch & rising sky light
+// ---------------------------------------------------------------------------
+
+vec3 renderHopefulScene(vec2 uv, vec2 p, float t) {
+  vec3 skyBlue = vec3(0.05, 0.65, 0.92);
+  vec3 dawnGold = vec3(1.00, 0.78, 0.34);
+  vec3 mistAqua = vec3(0.42, 0.92, 0.98);
+
+  vec3 bgTop = mix(
+    mix(uBaseTop, vec3(0.03, 0.11, 0.22), 0.80),
+    mix(uBaseTop, vec3(0.86, 0.95, 1.00), 0.80),
+    uIsLight
+  );
+  vec3 bgBot = mix(
+    mix(uBaseBottom, vec3(0.18, 0.12, 0.10), 0.72),
+    mix(uBaseBottom, vec3(1.00, 0.92, 0.82), 0.74),
+    uIsLight
+  );
+  vec3 col = mix(bgTop, bgBot, smoothstep(0.0, 1.0, uv.y));
+
+  // Crisp glowing horizon arch
+  float archCurve = (p.y - 0.18) + p.x * p.x * 0.55 - sin(t * 0.35 + p.x * 2.0) * 0.025;
+  float horizonGlow = exp(-abs(archCurve) * 4.5);
+  float horizonCrisp = exp(-abs(archCurve) * 26.0);
+  col += mix(skyBlue, dawnGold, smoothstep(0.45, 0.0, abs(p.x))) * horizonGlow * (uIsLight > 0.5 ? 0.28 : 0.36);
+  col += mix(dawnGold, vec3(1.0), 0.55) * horizonCrisp * (uIsLight > 0.5 ? 0.34 : 0.46);
+
+  // Rising diagonal dawn beams
+  float beam = pow(max(0.0, sin((p.x * 1.8 - p.y * 0.9) * 5.0 + t * 0.4)), 6.0);
+  col += mix(mistAqua, dawnGold, uv.y) * beam * (1.0 - uv.y) * (uIsLight > 0.5 ? 0.18 : 0.24);
+
+  return col;
+}
+
+// ---------------------------------------------------------------------------
+// MOOD 11: INSPIRED (ID = 11.0) - Crisp teal-gold prism waves & spark glints
+// ---------------------------------------------------------------------------
+
+vec3 renderInspiredScene(vec2 uv, vec2 p, float t) {
+  vec3 teal = vec3(0.08, 0.72, 0.65);
+  vec3 electricCyan = vec3(0.22, 0.92, 0.96);
+  vec3 ideaGold = vec3(1.00, 0.84, 0.36);
+
+  vec3 bgTop = mix(
+    mix(uBaseTop, vec3(0.03, 0.13, 0.16), 0.80),
+    mix(uBaseTop, vec3(0.85, 0.98, 0.97), 0.78),
+    uIsLight
+  );
+  vec3 bgBot = mix(
+    mix(uBaseBottom, vec3(0.05, 0.18, 0.20), 0.76),
+    mix(uBaseBottom, vec3(0.80, 0.95, 0.93), 0.74),
+    uIsLight
+  );
+  vec3 col = mix(bgTop, bgBot, smoothstep(0.0, 1.0, uv.y));
+
+  // Crisp double-helix luminous ribbons
+  float w1 = p.y * 2.8 - sin(p.x * 3.6 + t * 0.85) * 0.36;
+  float w2 = p.y * 2.8 - cos(p.x * 3.2 - t * 0.70) * 0.32;
+  float ribbon1 = exp(-abs(w1) * 16.0);
+  float ribbon2 = exp(-abs(w2) * 16.0);
+  col += electricCyan * ribbon1 * (uIsLight > 0.5 ? 0.28 : 0.38);
+  col += mix(teal, ideaGold, 0.6) * ribbon2 * (uIsLight > 0.5 ? 0.24 : 0.34);
+
+  vec2 gUv = p * 5.0 + vec2(-t * 0.12, t * 0.16);
+  vec2 id = floor(gUv);
+  vec2 gv = fract(gUv) - 0.5;
+  vec2 rnd = hash22(id + 91.0);
+  vec2 dVec = gv - (rnd - 0.5) * 0.45;
+  float dist = length(dVec);
+  float glint = smoothstep(0.075, 0.0, dist) + max(0.0, 1.0 - abs(dVec.x * dVec.y * 220.0)) * smoothstep(0.18, 0.02, dist);
+  float pulse = 0.5 + 0.5 * sin(t * (2.6 + rnd.x * 2.0) + rnd.y * 6.2831);
+  col += mix(electricCyan, ideaGold, rnd.x) * glint * pulse * step(0.38, rnd.y) * (uIsLight > 0.5 ? 0.30 : 0.46);
+
+  return col;
+}
+
+// ---------------------------------------------------------------------------
+// MOOD 12: NOSTALGIC (ID = 12.0) - Warm dusk-rose amber & crisp floating dust
+// ---------------------------------------------------------------------------
+
+vec3 renderNostalgicScene(vec2 uv, vec2 p, float t) {
+  vec3 terracotta = vec3(0.88, 0.48, 0.37);
+  vec3 warmAmber = vec3(0.98, 0.72, 0.38);
+  vec3 duskPlum = vec3(0.42, 0.24, 0.46);
+
+  vec3 bgTop = mix(
+    mix(uBaseTop, vec3(0.13, 0.07, 0.14), 0.80),
+    mix(uBaseTop, vec3(0.98, 0.92, 0.89), 0.78),
+    uIsLight
+  );
+  vec3 bgBot = mix(
+    mix(uBaseBottom, vec3(0.20, 0.10, 0.08), 0.76),
+    mix(uBaseBottom, vec3(0.99, 0.85, 0.78), 0.74),
+    uIsLight
+  );
+  vec3 col = mix(bgTop, bgBot, smoothstep(0.0, 1.0, uv.y));
+
+  // Diagonal warm film-light flare streak
+  float streakDist = abs((p.x * 0.7 + p.y * 0.7) + sin(t * 0.22) * 0.12);
+  float flareCore = exp(-streakDist * 14.0);
+  float flareGlow = exp(-streakDist * 3.5);
+  col += mix(duskPlum, terracotta, 0.65) * flareGlow * (uIsLight > 0.5 ? 0.20 : 0.26);
+  col += warmAmber * flareCore * (uIsLight > 0.5 ? 0.24 : 0.32);
+
+  // Crisp golden dusk motes drifting slowly
+  vec2 dUv = p * 4.6 + vec2(t * 0.06, -t * 0.05);
+  vec2 id = floor(dUv);
+  vec2 gv = fract(dUv) - 0.5;
+  vec2 rnd = hash22(id + 113.0);
+  float d = length(gv - (rnd - 0.5) * 0.48);
+  float mote = smoothstep(0.09, 0.02, d);
+  float shimmer = 0.55 + 0.45 * sin(t * (1.1 + rnd.y) + rnd.x * 6.2831);
+  col += mix(terracotta, warmAmber, rnd.y) * mote * shimmer * (uIsLight > 0.5 ? 0.24 : 0.34);
+
+  return col;
+}
+
+// ---------------------------------------------------------------------------
+// MOOD 13: LONELY (ID = 13.0) - Deep midnight sapphire & sharp distant stars
+// ---------------------------------------------------------------------------
+
+vec3 renderLonelyScene(vec2 uv, vec2 p, float t) {
+  vec3 sapphire = vec3(0.12, 0.24, 0.58);
+  vec3 coldIce = vec3(0.58, 0.78, 1.00);
+
+  vec3 bgTop = mix(
+    vec3(0.015, 0.025, 0.075),
+    mix(uBaseTop, vec3(0.80, 0.86, 0.96), 0.78),
+    uIsLight
+  );
+  vec3 bgBot = mix(
+    vec3(0.03, 0.06, 0.16),
+    mix(uBaseBottom, vec3(0.70, 0.78, 0.92), 0.74),
+    uIsLight
+  );
+  vec3 col = mix(bgTop, bgBot, smoothstep(0.0, 1.0, uv.y));
+
+  // Crisp distant cold horizon line & soft reflection
+  float horiz = p.y - 0.24;
+  float line = exp(-abs(horiz) * 32.0);
+  float glow = exp(-abs(horiz) * 5.0);
+  col += sapphire * glow * (uIsLight > 0.5 ? 0.22 : 0.32);
+  col += coldIce * line * (uIsLight > 0.5 ? 0.28 : 0.38);
+
+  // Sparse sharp distant stars above horizon
+  vec2 stUv = p * 8.0;
+  vec2 id = floor(stUv);
+  vec2 gv = fract(stUv) - 0.5;
+  vec2 rnd = hash22(id + 137.0);
+  float d = length(gv - (rnd - 0.5) * 0.55);
+  float star = smoothstep(0.05, 0.008, d) * step(0.58, rnd.x) * step(p.y, 0.22);
+  float blink = 0.5 + 0.5 * sin(t * (0.6 + rnd.y * 0.5) + rnd.x * 6.2831);
+  col += coldIce * star * blink * (uIsLight > 0.5 ? 0.34 : 0.62);
 
   return col;
 }
@@ -542,7 +697,11 @@ vec3 evaluateMoodScene(float moodId, vec2 uv, vec2 p, float t) {
   if (moodId < 6.5) return renderTiredScene(uv, p, t);
   if (moodId < 7.5) return renderAnxiousScene(uv, p, t);
   if (moodId < 8.5) return renderSadScene(uv, p, t);
-  return renderAngryScene(uv, p, t);
+  if (moodId < 9.5) return renderAngryScene(uv, p, t);
+  if (moodId < 10.5) return renderHopefulScene(uv, p, t);
+  if (moodId < 11.5) return renderInspiredScene(uv, p, t);
+  if (moodId < 12.5) return renderNostalgicScene(uv, p, t);
+  return renderLonelyScene(uv, p, t);
 }
 
 // ---------------------------------------------------------------------------
@@ -575,10 +734,10 @@ void main() {
   float edgeWobble = sin(angle * 6.0 + uTime * 5.0) * 0.025 * (1.0 - easedProg);
   float signedDist = (dist + edgeWobble) - waveRadius;
 
-  float ringWidth = 0.18;
-  float ringMask = exp(-(signedDist * signedDist) / (ringWidth * ringWidth * 0.32));
-  float rippleOsc = sin(signedDist * 28.0 - uTransition * 10.0);
-  vec2 warpOffset = dir * ringMask * rippleOsc * 0.032 * (1.0 - easedProg);
+  float ringWidth = 0.16;
+  float ringMask = exp(-(signedDist * signedDist) / (ringWidth * ringWidth * 0.28));
+  float rippleOsc = sin(signedDist * 30.0 - uTransition * 10.0);
+  vec2 warpOffset = dir * ringMask * rippleOsc * 0.028 * (1.0 - easedProg);
 
   vec2 warpedUv = clamp(uv + warpOffset, 0.0, 1.0);
   vec2 warpedP = p + warpOffset;
@@ -586,11 +745,11 @@ void main() {
   vec3 prevCol = evaluateMoodScene(uPrevMoodId, warpedUv, warpedP, uTime);
   vec3 currCol = evaluateMoodScene(uCurrMoodId, warpedUv, warpedP, uTime);
 
-  float revealMask = 1.0 - smoothstep(-ringWidth * 0.65, ringWidth * 0.65, signedDist);
+  float revealMask = 1.0 - smoothstep(-ringWidth * 0.60, ringWidth * 0.60, signedDist);
   vec3 finalCol = mix(prevCol, currCol, revealMask);
 
-  vec3 crestColor = mix(uCurrPrimary, vec3(1.0), uIsLight > 0.5 ? 0.45 : 0.35);
-  finalCol += crestColor * ringMask * (1.0 - easedProg) * (uIsLight > 0.5 ? 0.32 : 0.44);
+  vec3 crestColor = mix(uCurrPrimary, vec3(1.0), uIsLight > 0.5 ? 0.48 : 0.38);
+  finalCol += crestColor * ringMask * (1.0 - easedProg) * (uIsLight > 0.5 ? 0.34 : 0.48);
 
   fragColor = vec4(clamp(finalCol, 0.0, 1.0), 1.0);
 }

@@ -60,7 +60,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get moodGrateful => 'Grateful';
 
   @override
+  String get moodHopeful => 'Hopeful';
+
+  @override
+  String get moodInspired => 'Inspired';
+
+  @override
   String get moodExcited => 'Excited';
+
+  @override
+  String get moodNostalgic => 'Nostalgic';
 
   @override
   String get moodNeutral => 'Neutral';
@@ -70,6 +79,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get moodAnxious => 'Anxious';
+
+  @override
+  String get moodLonely => 'Lonely';
 
   @override
   String get moodSad => 'Sad';

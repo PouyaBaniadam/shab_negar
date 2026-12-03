@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:animated_theme_switcher/animated_theme_switcher.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -137,7 +138,7 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
 
     final q = _tagQuery.toLowerCase();
     if (q.isEmpty) {
-// Show up to 10 existing tags for instant 1-tap reuse even before typing.
+      // Show up to 10 existing tags for instant 1-tap reuse even before typing.
       return available.take(10).toList();
     }
 
@@ -162,8 +163,32 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
   }
 
   Future<void> _loadEntry() async {
-    final existing = await widget.repository.getEntry(widget.dateKey);
-    final allTags = await widget.repository.getAllTags();
+    // Start DB queries immediately in parallel with the route transition.
+    final existingFuture = widget.repository.getEntry(widget.dateKey);
+    final allTagsFuture = widget.repository.getAllTags();
+
+    // Wait for the page route slide/fade transition to finish before mounting
+    // the heavy QuillEditor widget tree and triggering the native IME keyboard.
+    final routeAnimation = ModalRoute.of(context)?.animation;
+    if (routeAnimation != null && !routeAnimation.isCompleted) {
+      final completer = Completer<void>();
+      void listener(AnimationStatus status) {
+        if (status == AnimationStatus.completed ||
+            status == AnimationStatus.dismissed) {
+          routeAnimation.removeStatusListener(listener);
+          if (!completer.isCompleted) completer.complete();
+        }
+      }
+
+      routeAnimation.addStatusListener(listener);
+      await completer.future.timeout(
+        const Duration(milliseconds: 320),
+        onTimeout: () => routeAnimation.removeStatusListener(listener),
+      );
+    }
+
+    final existing = await existingFuture;
+    final allTags = await allTagsFuture;
     final entry = existing ?? DiaryEntry.empty(widget.dateKey);
     if (!mounted) return;
 
@@ -365,10 +390,13 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
     setState(() => _isFocusMode = !_isFocusMode);
   }
 
+  /// Plays mood-tailored tactile haptic feedback across all DiaryMood variants.
   void _playMoodHaptic(DiaryMood mood) {
     switch (mood) {
       case DiaryMood.joyful:
       case DiaryMood.excited:
+      case DiaryMood.hopeful:
+      case DiaryMood.inspired:
         HapticFeedback.lightImpact();
         Future<void>.delayed(
           const Duration(milliseconds: 70),
@@ -376,12 +404,14 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
         );
       case DiaryMood.sad:
       case DiaryMood.tired:
+      case DiaryMood.lonely:
         HapticFeedback.mediumImpact();
       case DiaryMood.angry:
       case DiaryMood.anxious:
         HapticFeedback.heavyImpact();
       case DiaryMood.calm:
       case DiaryMood.grateful:
+      case DiaryMood.nostalgic:
       case DiaryMood.neutral:
         HapticFeedback.selectionClick();
     }
@@ -457,13 +487,10 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
 
     switch (type) {
       case MediaType.audio:
-        result = await _showFittedMorphSheet<MediaAttachment>(
-          morphAnchor: morphAnchor,
-          builder: (_) => SiriVoiceRecorderSheet(
-            entryDateKey: widget.dateKey,
-            vaultService: widget.vaultService,
-            insideGlassSheet: true,
-          ),
+        result = await SiriVoiceRecorderSheet.show(
+          context,
+          entryDateKey: widget.dateKey,
+          vaultService: widget.vaultService,
         );
       case MediaType.image:
         final src = await _pickCameraOrGallery(
@@ -563,7 +590,7 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
       return;
     }
 
-// Reuse canonical casing/spelling if this tag already exists in the vault.
+    // Reuse canonical casing/spelling if this tag already exists in the vault.
     String canonical = normalized;
     for (final existing in _allKnownTags) {
       if (existing.toLowerCase() == normalized.toLowerCase()) {
@@ -1003,7 +1030,7 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
           ],
         ),
 
-// Instant 1-tap autocomplete suggestions from previous days' tags.
+        // Instant 1-tap autocomplete suggestions from previous days' tags.
         AnimatedSize(
           duration: const Duration(milliseconds: 220),
           curve: Curves.easeOutCubic,

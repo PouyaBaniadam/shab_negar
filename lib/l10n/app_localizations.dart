@@ -194,11 +194,29 @@ abstract class AppLocalizations {
   /// **'Grateful'**
   String get moodGrateful;
 
+  /// No description provided for @moodHopeful.
+  ///
+  /// In en, this message translates to:
+  /// **'Hopeful'**
+  String get moodHopeful;
+
+  /// No description provided for @moodInspired.
+  ///
+  /// In en, this message translates to:
+  /// **'Inspired'**
+  String get moodInspired;
+
   /// No description provided for @moodExcited.
   ///
   /// In en, this message translates to:
   /// **'Excited'**
   String get moodExcited;
+
+  /// No description provided for @moodNostalgic.
+  ///
+  /// In en, this message translates to:
+  /// **'Nostalgic'**
+  String get moodNostalgic;
 
   /// No description provided for @moodNeutral.
   ///
@@ -217,6 +235,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Anxious'**
   String get moodAnxious;
+
+  /// No description provided for @moodLonely.
+  ///
+  /// In en, this message translates to:
+  /// **'Lonely'**
+  String get moodLonely;
 
   /// No description provided for @moodSad.
   ///

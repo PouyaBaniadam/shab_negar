@@ -51,7 +51,7 @@ class DiaryRichEditor extends StatefulWidget {
       controller.replaceText(safeIndex, length, '', null);
     }
 
-// Ensure the block embed starts on its own clean line.
+    // Ensure the block embed starts on its own clean line.
     if (safeIndex > 0) {
       final prev = controller.document.getPlainText(safeIndex - 1, 1);
       if (prev != '\n') {
@@ -199,7 +199,7 @@ class _DiaryRichEditorState extends State<DiaryRichEditor> {
       }
     }
 
-// Only intercept single keyboard Enter presses, never multi-line pastes.
+    // Only intercept single keyboard Enter presses, never multi-line pastes.
     if (newlineCount != 1 ||
         insertedNewlineOffset == null ||
         beforeLookupOffset == null) {
@@ -236,7 +236,7 @@ class _DiaryRichEditorState extends State<DiaryRichEditor> {
         }
       }
 
-// Drop newly created empty lines after headings back to normal paragraph.
+      // Drop newly created empty lines after headings back to normal paragraph.
       final nextLineOffset = targetNewlineOffset + 1;
       bool shouldClearNextLineHeader = false;
       if (previousBlockAttrs.containsKey('header') &&
@@ -394,6 +394,7 @@ class _DiaryRichEditorState extends State<DiaryRichEditor> {
                   DiaryMediaEmbedBuilder(
                     repository: widget.repository,
                     vaultService: widget.vaultService,
+                    editorFocusNode: widget.editorFocusNode,
                     onReplaceMedia: widget.onReplaceMedia,
                   ),
                   DiaryAlertEmbedBuilder(),

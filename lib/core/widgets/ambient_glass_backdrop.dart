@@ -17,7 +17,7 @@ class _ShaderClock extends ChangeNotifier {
 }
 
 /// Mood-driven GPU fragment shader backdrop with radial liquid shockwave
-/// transitions, zero-rebuild paint-phase ticking, smart 45fps frame pacing,
+/// transitions, zero-rebuild paint-phase ticking, smart frame pacing,
 /// and static zero-cost rendering when no mood is selected (`HomeScreen`).
 class AmbientGlassBackdrop extends StatefulWidget {
   final DiaryMood? mood;
@@ -39,9 +39,39 @@ class AmbientGlassBackdrop extends StatefulWidget {
     this.isFocusMode = false,
   });
 
-  /// Preloads and compiles the fragment shader binary during app launch.
+  /// Preloads the fragment shader binary AND warms up the GPU pipeline state
+  /// object (PSO) on an offscreen canvas during splash screen so the first
+  /// navigation to `DiaryDetailScreen` never hitches.
   static Future<void> preload() async {
-    await _AmbientGlassBackdropState._loadProgram();
+    try {
+      final program = await _AmbientGlassBackdropState._loadProgram();
+      final shader = program.fragmentShader();
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(recorder, const Rect.fromLTWH(0, 0, 16, 16));
+
+      // Populate all 24 uniform slots and force the GPU driver to compile
+      // both steady and transition branches.
+      for (int i = 0; i < 24; i++) {
+        shader.setFloat(i, 1.0);
+      }
+      shader.setFloat(0, 16.0);
+      shader.setFloat(1, 16.0);
+      shader.setFloat(4, 1.0); // Joyful branch
+      shader.setFloat(5, 8.0); // Sad branch (rain droplets)
+      shader.setFloat(6, 0.5); // Mid-transition branch
+
+      canvas.drawRect(
+        const Rect.fromLTWH(0, 0, 16, 16),
+        Paint()..shader = shader,
+      );
+      final picture = recorder.endRecording();
+      final image = await picture.toImage(4, 4);
+      image.dispose();
+      picture.dispose();
+      shader.dispose();
+    } catch (_) {
+      // Safely ignore if shaders are unsupported on the current target.
+    }
   }
 
   @override
@@ -162,6 +192,10 @@ class _AmbientGlassBackdropState extends State<AmbientGlassBackdrop>
       DiaryMood.anxious => 7.0,
       DiaryMood.sad => 8.0,
       DiaryMood.angry => 9.0,
+      DiaryMood.hopeful => 10.0,
+      DiaryMood.inspired => 11.0,
+      DiaryMood.nostalgic => 12.0,
+      DiaryMood.lonely => 13.0,
     };
   }
 
@@ -224,9 +258,9 @@ class _AmbientGlassBackdropState extends State<AmbientGlassBackdrop>
     }
 
     // During radial shockwave transition run at full display refresh rate;
-    // during steady ambient animation cap to ~42 FPS (23ms) to cut GPU load in half.
+    // during steady ambient animation cap to ~40 FPS (25ms) for low power draw.
     final isTransitioning = _transitionCtrl.isAnimating;
-    if (!isTransitioning && (elapsed - _lastFramePaint).inMilliseconds < 23) {
+    if (!isTransitioning && (elapsed - _lastFramePaint).inMilliseconds < 25) {
       return;
     }
 

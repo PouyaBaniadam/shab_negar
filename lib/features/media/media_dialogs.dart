@@ -88,6 +88,17 @@ class MediaDialogs {
                     ),
                   ),
                   const SizedBox(width: 8),
+                  // Header expand button to open the image in fullscreen mode
+                  LiquidGlassIconButton(
+                    grouped: true,
+                    size: 36,
+                    iconSize: 19,
+                    icon: Icons.fullscreen_rounded,
+                    iconColor: ctx.palette.accent,
+                    onTap: () =>
+                        _openFullscreenImage(ctx, file: file, title: title),
+                  ),
+                  const SizedBox(width: 6),
                   LiquidGlassIconButton(
                     grouped: true,
                     size: 36,
@@ -100,18 +111,189 @@ class MediaDialogs {
               ),
               const SizedBox(height: 12),
               Flexible(
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(16),
-                  child: InteractiveViewer(
-                    minScale: 0.8,
-                    maxScale: 4.0,
-                    child: Image.file(file, fit: BoxFit.contain),
-                  ),
+                child: Stack(
+                  alignment: Alignment.bottomRight,
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: InteractiveViewer(
+                        minScale: 0.8,
+                        maxScale: 4.0,
+                        child: Image.file(file, fit: BoxFit.contain),
+                      ),
+                    ),
+                    // Floating corner expand button overlay on the image preview
+                    Padding(
+                      padding: const EdgeInsets.all(10),
+                      child: GestureDetector(
+                        onTap: () =>
+                            _openFullscreenImage(ctx, file: file, title: title),
+                        child: Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.55),
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.35),
+                            ),
+                          ),
+                          child: const Icon(
+                            Icons.open_in_full_rounded,
+                            color: Colors.white,
+                            size: 18,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  /// Pushes an immersive fullscreen image viewer with pinch-to-zoom and
+  /// double-tap zoom support.
+  static Future<void> _openFullscreenImage(
+    BuildContext context, {
+    required File file,
+    required String title,
+  }) {
+    return Navigator.of(context).push(
+      PageRouteBuilder<void>(
+        opaque: false,
+        barrierColor: Colors.black,
+        transitionDuration: const Duration(milliseconds: 260),
+        reverseTransitionDuration: const Duration(milliseconds: 220),
+        pageBuilder: (ctx, animation, _) {
+          return FadeTransition(
+            opacity: animation,
+            child: _FullscreenImageViewer(file: file, title: title),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Fullscreen interactive image viewer with double-tap zoom and toggleable HUD.
+class _FullscreenImageViewer extends StatefulWidget {
+  final File file;
+  final String title;
+
+  const _FullscreenImageViewer({
+    required this.file,
+    required this.title,
+  });
+
+  @override
+  State<_FullscreenImageViewer> createState() => _FullscreenImageViewerState();
+}
+
+class _FullscreenImageViewerState extends State<_FullscreenImageViewer> {
+  final TransformationController _transformCtrl = TransformationController();
+  bool _showOverlay = true;
+
+  @override
+  void dispose() {
+    _transformCtrl.dispose();
+    super.dispose();
+  }
+
+  void _handleDoubleTap() {
+    if (_transformCtrl.value != Matrix4.identity()) {
+      _transformCtrl.value = Matrix4.identity();
+    } else {
+      _transformCtrl.value = Matrix4.diagonal3Values(2.2, 2.2, 1.0);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final topInset = MediaQuery.paddingOf(context).top;
+
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          GestureDetector(
+            onTap: () => setState(() => _showOverlay = !_showOverlay),
+            onDoubleTap: _handleDoubleTap,
+            child: InteractiveViewer(
+              transformationController: _transformCtrl,
+              minScale: 0.8,
+              maxScale: 5.0,
+              child: Center(
+                child: Image.file(
+                  widget.file,
+                  fit: BoxFit.contain,
+                  width: double.infinity,
+                  height: double.infinity,
+                ),
+              ),
+            ),
+          ),
+          if (_showOverlay)
+            Positioned(
+              top: topInset + 12,
+              left: 16,
+              right: 16,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 9,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.55),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.22),
+                        ),
+                      ),
+                      child: Text(
+                        widget.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  GestureDetector(
+                    onTap: () => Navigator.of(context).pop(),
+                    child: Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.60),
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.28),
+                        ),
+                      ),
+                      child: const Icon(
+                        Icons.fullscreen_exit_rounded,
+                        color: Colors.white,
+                        size: 22,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -606,6 +788,30 @@ class _VideoPlayerDialogBodyState extends State<_VideoPlayerDialogBody> {
     }
   }
 
+  /// Opens the active video in fullscreen mode while sharing the same
+  /// [VideoPlayerController] so playback continues without interruption.
+  Future<void> _openFullscreenVideo() async {
+    if (!_controller.value.isInitialized) return;
+    await Navigator.of(context).push(
+      PageRouteBuilder<void>(
+        opaque: false,
+        barrierColor: Colors.black,
+        transitionDuration: const Duration(milliseconds: 260),
+        reverseTransitionDuration: const Duration(milliseconds: 220),
+        pageBuilder: (ctx, animation, _) {
+          return FadeTransition(
+            opacity: animation,
+            child: _FullscreenVideoPlayer(
+              controller: _controller,
+              title: widget.title,
+            ),
+          );
+        },
+      ),
+    );
+    if (mounted) setState(() {});
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
@@ -633,6 +839,18 @@ class _VideoPlayerDialogBodyState extends State<_VideoPlayerDialogBody> {
                 ),
               ),
               const SizedBox(width: 8),
+              // Header expand button to switch video to fullscreen
+              if (_controller.value.isInitialized) ...[
+                LiquidGlassIconButton(
+                  grouped: true,
+                  size: 36,
+                  iconSize: 19,
+                  icon: Icons.fullscreen_rounded,
+                  iconColor: p.accent,
+                  onTap: _openFullscreenVideo,
+                ),
+                const SizedBox(width: 6),
+              ],
               LiquidGlassIconButton(
                 grouped: true,
                 size: 36,
@@ -662,18 +880,20 @@ class _VideoPlayerDialogBodyState extends State<_VideoPlayerDialogBody> {
                   children: [
                     ConstrainedBox(
                       constraints: BoxConstraints(maxHeight: maxVideoHeight),
-                      child: GestureDetector(
-                        onTap: () => _togglePlayPause(val),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(16),
-                          child: AspectRatio(
-                            aspectRatio: val.aspectRatio,
-                            child: Stack(
-                              alignment: Alignment.center,
-                              children: [
-                                VideoPlayer(_controller),
-                                if (!val.isPlaying)
-                                  Container(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(16),
+                        child: AspectRatio(
+                          aspectRatio: val.aspectRatio,
+                          child: Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              GestureDetector(
+                                onTap: () => _togglePlayPause(val),
+                                child: VideoPlayer(_controller),
+                              ),
+                              if (!val.isPlaying)
+                                IgnorePointer(
+                                  child: Container(
                                     width: 56,
                                     height: 56,
                                     decoration: BoxDecoration(
@@ -691,8 +911,34 @@ class _VideoPlayerDialogBodyState extends State<_VideoPlayerDialogBody> {
                                       size: 34,
                                     ),
                                   ),
-                              ],
-                            ),
+                                ),
+                              // Floating corner expand button overlay on the video frame
+                              Positioned(
+                                bottom: 10,
+                                right: 10,
+                                child: GestureDetector(
+                                  onTap: _openFullscreenVideo,
+                                  child: Container(
+                                    width: 36,
+                                    height: 36,
+                                    decoration: BoxDecoration(
+                                      color:
+                                          Colors.black.withValues(alpha: 0.55),
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: Colors.white
+                                            .withValues(alpha: 0.35),
+                                      ),
+                                    ),
+                                    child: const Icon(
+                                      Icons.open_in_full_rounded,
+                                      color: Colors.white,
+                                      size: 18,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
@@ -780,6 +1026,231 @@ class _VideoPlayerDialogBodyState extends State<_VideoPlayerDialogBody> {
               child: CircularProgressIndicator(),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// Fullscreen video player reusing the active [VideoPlayerController] without
+/// interrupting playback or reloading the file.
+class _FullscreenVideoPlayer extends StatefulWidget {
+  final VideoPlayerController controller;
+  final String title;
+
+  const _FullscreenVideoPlayer({
+    required this.controller,
+    required this.title,
+  });
+
+  @override
+  State<_FullscreenVideoPlayer> createState() => _FullscreenVideoPlayerState();
+}
+
+class _FullscreenVideoPlayerState extends State<_FullscreenVideoPlayer> {
+  double? _dragValue;
+  bool _showControls = true;
+
+  Future<void> _togglePlayPause(VideoPlayerValue val) async {
+    final atEnd = val.duration > Duration.zero && val.position >= val.duration;
+    if (atEnd) {
+      await widget.controller.seekTo(Duration.zero);
+      await widget.controller.play();
+    } else if (val.isPlaying) {
+      await widget.controller.pause();
+    } else {
+      await widget.controller.play();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final topInset = MediaQuery.paddingOf(context).top;
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: ValueListenableBuilder<VideoPlayerValue>(
+        valueListenable: widget.controller,
+        builder: (context, val, _) {
+          final totalMs = val.duration.inMilliseconds;
+          final posMs = val.position.inMilliseconds;
+          final liveProgress =
+              totalMs <= 0 ? 0.0 : (posMs / totalMs).clamp(0.0, 1.0);
+          final effectiveProgress = _dragValue ?? liveProgress;
+          final displayPos = _dragValue != null
+              ? Duration(milliseconds: (totalMs * _dragValue!).round())
+              : val.position;
+
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => setState(() => _showControls = !_showControls),
+                child: Center(
+                  child: InteractiveViewer(
+                    minScale: 1.0,
+                    maxScale: 3.0,
+                    child: AspectRatio(
+                      aspectRatio: val.aspectRatio,
+                      child: VideoPlayer(widget.controller),
+                    ),
+                  ),
+                ),
+              ),
+              if (_showControls) ...[
+                // Top title bar & exit fullscreen button
+                Positioned(
+                  top: topInset + 12,
+                  left: 16,
+                  right: 16,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 9,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.55),
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.22),
+                            ),
+                          ),
+                          child: Text(
+                            widget.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 14,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      GestureDetector(
+                        onTap: () => Navigator.of(context).pop(),
+                        child: Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.60),
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.28),
+                            ),
+                          ),
+                          child: const Icon(
+                            Icons.fullscreen_exit_rounded,
+                            color: Colors.white,
+                            size: 22,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                // Bottom LTR playback & scrubber control bar
+                Positioned(
+                  bottom: bottomInset + 18,
+                  left: 16,
+                  right: 16,
+                  child: Container(
+                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.65),
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.20),
+                      ),
+                    ),
+                    child: Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: Row(
+                        children: [
+                          GestureDetector(
+                            onTap: () => _togglePlayPause(val),
+                            child: Container(
+                              width: 42,
+                              height: 42,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: p.accent,
+                              ),
+                              child: Icon(
+                                val.isPlaying
+                                    ? Icons.pause_rounded
+                                    : Icons.play_arrow_rounded,
+                                color: Colors.white,
+                                size: 26,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Text(
+                            _formatMediaDuration(displayPos),
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 12,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                          Expanded(
+                            child: SliderTheme(
+                              data: SliderTheme.of(context).copyWith(
+                                trackHeight: 4,
+                                thumbShape: const RoundSliderThumbShape(
+                                  enabledThumbRadius: 7,
+                                ),
+                                overlayShape: const RoundSliderOverlayShape(
+                                  overlayRadius: 14,
+                                ),
+                              ),
+                              child: Slider(
+                                value: effectiveProgress,
+                                activeColor: p.accent,
+                                inactiveColor:
+                                    Colors.white.withValues(alpha: 0.28),
+                                onChanged: (v) {
+                                  setState(() => _dragValue = v);
+                                },
+                                onChangeEnd: (v) async {
+                                  if (totalMs > 0) {
+                                    await widget.controller.seekTo(
+                                      Duration(
+                                        milliseconds: (totalMs * v).round(),
+                                      ),
+                                    );
+                                  }
+                                  if (mounted) {
+                                    setState(() => _dragValue = null);
+                                  }
+                                },
+                              ),
+                            ),
+                          ),
+                          Text(
+                            _formatMediaDuration(val.duration),
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 12,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          );
+        },
       ),
     );
   }

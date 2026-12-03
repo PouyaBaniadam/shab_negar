@@ -60,7 +60,16 @@ class AppLocalizationsFa extends AppLocalizations {
   String get moodGrateful => 'قدردان';
 
   @override
+  String get moodHopeful => 'امیدوار';
+
+  @override
+  String get moodInspired => 'الهام‌گرفته';
+
+  @override
   String get moodExcited => 'پرذوق';
+
+  @override
+  String get moodNostalgic => 'دلتنگ';
 
   @override
   String get moodNeutral => 'معمولی';
@@ -70,6 +79,9 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get moodAnxious => 'مضطرب';
+
+  @override
+  String get moodLonely => 'تنها';
 
   @override
   String get moodSad => 'غمگین';

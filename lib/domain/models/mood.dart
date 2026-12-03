@@ -6,9 +6,13 @@ enum DiaryMood {
   joyful('joyful', Icons.wb_sunny_rounded, Color(0xFFFFB300)),
   calm('calm', Icons.spa_rounded, Color(0xFF00C48C)),
   grateful('grateful', Icons.favorite_rounded, Color(0xFFFF2E7E)),
+  hopeful('hopeful', Icons.wb_twilight_rounded, Color(0xFF0EA5E9)),
+  inspired('inspired', Icons.tips_and_updates_rounded, Color(0xFF14B8A6)),
   excited('excited', Icons.auto_awesome_rounded, Color(0xFF8B3DFF)),
+  nostalgic('nostalgic', Icons.filter_vintage_rounded, Color(0xFFE07A5F)),
   tired('tired', Icons.bedtime_rounded, Color(0xFF4F46E5)),
   anxious('anxious', Icons.air_rounded, Color(0xFFFF6D00)),
+  lonely('lonely', Icons.nights_stay_rounded, Color(0xFF1E3A8A)),
   sad('sad', Icons.water_drop_rounded, Color(0xFF1A1F2B)),
   angry('angry', Icons.local_fire_department_rounded, Color(0xFFFF1E38));
 
@@ -18,12 +22,17 @@ enum DiaryMood {
 
   const DiaryMood(this.key, this.icon, this.color);
 
-  bool get isDarkTone => this == DiaryMood.sad;
+  bool get isDarkTone => this == DiaryMood.sad || this == DiaryMood.lonely;
 
-  /// Keeps obsidian/charcoal look on surfaces while keeping icons readable in dark mode.
+  /// Keeps deep obsidian/sapphire look on surfaces while keeping icons readable in dark mode.
   Color iconColorFor(bool isLight) {
-    if (!isDarkTone) return color;
-    return isLight ? const Color(0xFF1A1F2B) : const Color(0xFF94A3B8);
+    if (this == DiaryMood.sad) {
+      return isLight ? const Color(0xFF1A1F2B) : const Color(0xFF94A3B8);
+    }
+    if (this == DiaryMood.lonely) {
+      return isLight ? const Color(0xFF1E3A8A) : const Color(0xFF93C5FD);
+    }
+    return color;
   }
 
   static DiaryMood? fromKey(String? value) {
@@ -41,9 +50,13 @@ enum DiaryMood {
       DiaryMood.joyful => l.moodJoyful,
       DiaryMood.calm => l.moodCalm,
       DiaryMood.grateful => l.moodGrateful,
+      DiaryMood.hopeful => l.moodHopeful,
+      DiaryMood.inspired => l.moodInspired,
       DiaryMood.excited => l.moodExcited,
+      DiaryMood.nostalgic => l.moodNostalgic,
       DiaryMood.tired => l.moodTired,
       DiaryMood.anxious => l.moodAnxious,
+      DiaryMood.lonely => l.moodLonely,
       DiaryMood.sad => l.moodSad,
       DiaryMood.angry => l.moodAngry,
     };
