@@ -38,12 +38,14 @@ jobs:
           echo "keyAlias=upload" >> android/key.properties
           echo "storeFile=upload-keystore.jks" >> android/key.properties
 
-      - name: 🚀 Build APK
-        run: flutter build apk --release
+      - name: 🚀 Build APK and Rename
+        run: |
+          flutter build apk --release
+          mv build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/shabnegar.apk
 
       - name: 🎁 Create GitHub Release & Upload APK
         uses: softprops/action-gh-release@v1
         with:
-          files: build/app/outputs/flutter-apk/app-release.apk
+          files: build/app/outputs/flutter-apk/shabnegar.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

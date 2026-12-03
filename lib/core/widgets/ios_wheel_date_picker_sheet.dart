@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 import '../theme/diary_palette.dart';
 import '../utils/jalali_calendar_helper.dart';
@@ -344,6 +345,9 @@ class _IosWheelDatePickerSheetState extends State<IosWheelDatePickerSheet> {
         magnification: 1.14,
         selectionOverlay: const SizedBox.shrink(),
         onSelectedItemChanged: (idx) {
+          // Tactile mechanical scroll feedback mimicking iOS UI
+          HapticFeedback.selectionClick();
+
           if (_isSnapping) return;
           setState(() => _selectedDay = idx + 1);
           _loadEntryPreview();
@@ -375,6 +379,9 @@ class _IosWheelDatePickerSheetState extends State<IosWheelDatePickerSheet> {
         magnification: 1.14,
         selectionOverlay: const SizedBox.shrink(),
         onSelectedItemChanged: (idx) {
+          // Tactile mechanical scroll feedback mimicking iOS UI
+          HapticFeedback.selectionClick();
+
           if (_isSnapping) return;
           setState(() {
             _selectedMonth = idx + 1;
@@ -407,6 +414,9 @@ class _IosWheelDatePickerSheetState extends State<IosWheelDatePickerSheet> {
         magnification: 1.14,
         selectionOverlay: const SizedBox.shrink(),
         onSelectedItemChanged: (idx) {
+          // Tactile mechanical scroll feedback mimicking iOS UI
+          HapticFeedback.selectionClick();
+
           if (_isSnapping) return;
           setState(() {
             _selectedYear = _minYear + idx;

@@ -1,8 +1,11 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:record/record.dart';
 import '../../core/theme/diary_palette.dart';
 import '../../core/widgets/liquid_glass_surface.dart';
@@ -280,6 +283,7 @@ class _SiriVoiceRecorderSheetState extends State<SiriVoiceRecorderSheet>
     }
   }
 
+  /// Properly manages PopScope and safe widget detachment when user manually stops/saves.
   Future<void> _stopAndAttach() async {
     _durationTimer?.cancel();
     await _ampSub?.cancel();
@@ -296,9 +300,18 @@ class _SiriVoiceRecorderSheetState extends State<SiriVoiceRecorderSheet>
       durationMs: _elapsed.inMilliseconds,
     );
 
-    if (mounted) Navigator.of(context).pop(attachment);
+    if (mounted) {
+      setState(() {
+        _isRecording = false;
+        _isStartingRecorder = false;
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) Navigator.of(context).pop(attachment);
+      });
+    }
   }
 
+  /// Safely cleans up files and unlocks PopScope before closing the dialog.
   Future<void> _cancelRecording() async {
     _durationTimer?.cancel();
     await _ampSub?.cancel();
@@ -314,7 +327,16 @@ class _SiriVoiceRecorderSheetState extends State<SiriVoiceRecorderSheet>
         } catch (_) {}
       }
     }
-    if (mounted) Navigator.of(context).pop();
+
+    if (mounted) {
+      setState(() {
+        _isRecording = false;
+        _isStartingRecorder = false;
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) Navigator.of(context).pop();
+      });
+    }
   }
 
   Future<void> _importExistingAudio() async {
@@ -338,7 +360,10 @@ class _SiriVoiceRecorderSheetState extends State<SiriVoiceRecorderSheet>
     final p = context.palette;
     final l = context.l10n;
 
-    final body = Column(
+    // Determine if the sheet is allowed to be closed normally
+    final bool isLocked = _isRecording || _isStartingRecorder;
+
+    final bodyContent = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         if (!widget.insideGlassSheet)
@@ -482,27 +507,41 @@ class _SiriVoiceRecorderSheetState extends State<SiriVoiceRecorderSheet>
       ],
     );
 
+    Widget safeContainer;
     if (widget.insideGlassSheet) {
-      return Material(
+      safeContainer = Material(
         type: MaterialType.transparency,
         child: SafeArea(
           top: false,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
-            child: body,
+            child: bodyContent,
           ),
+        ),
+      );
+    } else {
+      safeContainer = Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+        child: LiquidGlassSurface(
+          borderRadius: 30,
+          useBackdropGroup: false,
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
+          child: bodyContent,
         ),
       );
     }
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-      child: LiquidGlassSurface(
-        borderRadius: 30,
-        useBackdropGroup: false,
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
-        child: body,
-      ),
+    // Wrap the entire visual tree in PopScope to intercept swipe-down/back-button
+    // attempts while the recording is actively running.
+    return PopScope(
+      canPop: !isLocked,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && isLocked) {
+          // Trigger a strong vibration if the user tries to dismiss while recording
+          HapticFeedback.heavyImpact();
+        }
+      },
+      child: safeContainer,
     );
   }
 }
