@@ -25,7 +25,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.pouya.shab_negar"
+        applicationId = "com.axonprocess.shab_negar"
         minSdk = flutter.minSdkVersion
         targetSdk = 36
         versionCode = flutter.versionCode
