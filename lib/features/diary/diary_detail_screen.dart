@@ -34,6 +34,7 @@ import '../media/siri_voice_recorder_sheet.dart';
 
 class DiaryDetailScreen extends StatefulWidget {
   final String dateKey;
+  final DiaryMood? initialMood;
   final IDiaryRepository repository;
   final MediaVaultService vaultService;
   final DailyReminderService? reminderService;
@@ -42,6 +43,7 @@ class DiaryDetailScreen extends StatefulWidget {
   const DiaryDetailScreen({
     super.key,
     required this.dateKey,
+    this.initialMood,
     required this.repository,
     required this.vaultService,
     this.reminderService,
@@ -93,6 +95,9 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen>
   @override
   void initState() {
     super.initState();
+    if (widget.initialMood != null) {
+      _selectedMood = widget.initialMood!;
+    }
     WidgetsBinding.instance.addObserver(this);
     _quillController = quill.QuillController.basic();
     _quillController.addListener(_onQuillChanged);
@@ -237,10 +242,8 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen>
         (editorTopGlobal + caretYInCard + 36.0) - appliedShift;
 
     if (projCaretBottom > visibleBottom) {
-      target = (target + (projCaretBottom - visibleBottom)).clamp(
-        0.0,
-        maxScroll,
-      );
+      target =
+          (target + (projCaretBottom - visibleBottom)).clamp(0.0, maxScroll);
     } else if (projCaretTop < visibleTop) {
       target = (target - (visibleTop - projCaretTop)).clamp(0.0, maxScroll);
     }
@@ -313,10 +316,8 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen>
             break;
           }
           if (data[i] == '\n') {
-            final wrapped = (currentLineChars / charsPerLine).ceil().clamp(
-              1,
-              20,
-            );
+            final wrapped =
+                (currentLineChars / charsPerLine).ceil().clamp(1, 20);
             final h = headerLvl != null ? segLineHeight : currentLineHeight;
             contentY += wrapped * h + 6.0;
             currentLineChars = 0;
@@ -351,7 +352,8 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen>
       }
     }
 
-    final activeWrapped = (currentLineChars / charsPerLine).ceil().clamp(1, 20);
+    final activeWrapped =
+        (currentLineChars / charsPerLine).ceil().clamp(1, 20);
     contentY += activeWrapped * currentLineHeight;
 
     if (!sawTrailingNewline && actualCardHeight > 382.0) {
@@ -419,22 +421,26 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen>
     final existingFuture = widget.repository.getEntry(widget.dateKey);
     final allTagsFuture = widget.repository.getAllTags();
 
-    final routeAnimation = ModalRoute.of(context)?.animation;
-    if (routeAnimation != null && !routeAnimation.isCompleted) {
-      final completer = Completer<void>();
-      void listener(AnimationStatus status) {
-        if (status == AnimationStatus.completed ||
-            status == AnimationStatus.dismissed) {
-          routeAnimation.removeStatusListener(listener);
-          if (!completer.isCompleted) completer.complete();
+    final isDesktop =
+        Platform.isLinux || Platform.isWindows || Platform.isMacOS;
+    if (!isDesktop) {
+      final routeAnimation = ModalRoute.of(context)?.animation;
+      if (routeAnimation != null && !routeAnimation.isCompleted) {
+        final completer = Completer<void>();
+        void listener(AnimationStatus status) {
+          if (status == AnimationStatus.completed ||
+              status == AnimationStatus.dismissed) {
+            routeAnimation.removeStatusListener(listener);
+            if (!completer.isCompleted) completer.complete();
+          }
         }
-      }
 
-      routeAnimation.addStatusListener(listener);
-      await completer.future.timeout(
-        const Duration(milliseconds: 320),
-        onTimeout: () => routeAnimation.removeStatusListener(listener),
-      );
+        routeAnimation.addStatusListener(listener);
+        await completer.future.timeout(
+          const Duration(milliseconds: 320),
+          onTimeout: () => routeAnimation.removeStatusListener(listener),
+        );
+      }
     }
 
     final existing = await existingFuture;
@@ -481,8 +487,7 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen>
     );
     final title = _titleController.text.trim();
 
-    final isCompletelyEmpty =
-        title.isEmpty &&
+    final isCompletelyEmpty = title.isEmpty &&
         markdown.isEmpty &&
         !_userChangedMood &&
         _selectedMood == DiaryMood.neutral &&
@@ -520,7 +525,10 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen>
   }
 
   Future<T?> _showFittedSheet<T>({required WidgetBuilder builder}) {
-    return showLiquidGlassModalSheet<T>(context: context, builder: builder);
+    return showLiquidGlassModalSheet<T>(
+      context: context,
+      builder: builder,
+    );
   }
 
   Future<void> _confirmAndDeleteDay() async {
@@ -546,11 +554,8 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen>
                       color: p.danger.withValues(alpha: 0.16),
                       shape: BoxShape.circle,
                     ),
-                    child: Icon(
-                      CupertinoIcons.trash,
-                      color: p.danger,
-                      size: 19,
-                    ),
+                    child:
+                        Icon(CupertinoIcons.trash, color: p.danger, size: 19),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -849,9 +854,8 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen>
       }
     }
 
-    final alreadyAdded = _tags.any(
-      (t) => t.toLowerCase() == canonical.toLowerCase(),
-    );
+    final alreadyAdded =
+        _tags.any((t) => t.toLowerCase() == canonical.toLowerCase());
     if (alreadyAdded) {
       _tagController.clear();
       return;
@@ -860,9 +864,8 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen>
     HapticFeedback.selectionClick();
     setState(() {
       _tags.add(canonical);
-      if (!_allKnownTags.any(
-        (t) => t.toLowerCase() == canonical.toLowerCase(),
-      )) {
+      if (!_allKnownTags
+          .any((t) => t.toLowerCase() == canonical.toLowerCase())) {
         _allKnownTags = [canonical, ..._allKnownTags];
       }
       _tagQuery = '';
@@ -901,6 +904,7 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen>
                   moodAccent: _selectedMood.color,
                   touchOrigin: _moodTapOrigin,
                   isFocusMode: _isFocusMode,
+                  enableShader: !_loading,
                 ),
                 if (_loading)
                   const Center(child: CircularProgressIndicator())
@@ -1012,8 +1016,8 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen>
                                 focusNode: _editorFocusNode,
                                 onInsertDivider: () =>
                                     DiaryRichEditor.insertDivider(
-                                      _quillController,
-                                    ),
+                                  _quillController,
+                                ),
                               ),
                             ),
                           ),
@@ -1059,7 +1063,10 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen>
           Expanded(
             child: LiquidGlassSurface(
               borderRadius: 22,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 10,
+              ),
               child: Text(
                 DiaryDateKey.formatReadable(
                   widget.dateKey,
@@ -1103,7 +1110,10 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen>
             LiquidGlassSurface(
               borderRadius: 22,
               tintOverride: p.accent,
-              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 13,
+                vertical: 10,
+              ),
               stretchOnTouch: true,
               inflateOnTouch: true,
               onTap: _finishEditing,
@@ -1183,9 +1193,8 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen>
         ? DiaryDateKey.toPersianDigits('${_tags.length}/$_maxTagsPerDay')
         : '${_tags.length}/$_maxTagsPerDay';
 
-    final suggestions = _isEditing
-        ? _computeTagSuggestions()
-        : const <String>[];
+    final suggestions =
+        _isEditing ? _computeTagSuggestions() : const <String>[];
     final showSuggestions =
         _isEditing && canAddMoreTags && suggestions.isNotEmpty;
 
@@ -1211,10 +1220,8 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen>
             if (_isEditing && canAddMoreTags)
               LiquidGlassSurface.hero(
                 borderRadius: 15,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -1227,10 +1234,8 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen>
                         style: TextStyle(color: p.ink, fontSize: 13),
                         decoration: InputDecoration(
                           hintText: l.addTagHint,
-                          hintStyle: TextStyle(
-                            color: p.inkMuted,
-                            fontSize: 12.5,
-                          ),
+                          hintStyle:
+                              TextStyle(color: p.inkMuted, fontSize: 12.5),
                           isDense: true,
                           border: InputBorder.none,
                         ),
@@ -1244,11 +1249,8 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen>
                           color: p.accent.withValues(alpha: 0.16),
                           shape: BoxShape.circle,
                         ),
-                        child: Icon(
-                          Icons.add_rounded,
-                          size: 14,
-                          color: p.accent,
-                        ),
+                        child:
+                            Icon(Icons.add_rounded, size: 14, color: p.accent),
                       ),
                     ),
                     const SizedBox(width: 6),
@@ -1267,10 +1269,8 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen>
               LiquidGlassSurface.hero(
                 borderRadius: 14,
                 tintOverride: p.accent,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 6,
-                ),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -1306,81 +1306,70 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen>
                     child: DiarySilkyScroll.horizontal(
                       builder: (ctx, controller, physics, _) =>
                           ListView.separated(
-                            controller: controller,
-                            physics: physics,
-                            scrollDirection: Axis.horizontal,
-                            clipBehavior: Clip.none,
-                            itemCount: suggestions.length,
-                            separatorBuilder: (_, __) =>
-                                const SizedBox(width: 6),
-                            itemBuilder: (_, idx) {
-                              final suggestion = suggestions[idx];
-                              final isMatchingQuery = _tagQuery.isNotEmpty;
-                              return LiquidSpringInteraction(
-                                onTap: () => _addTag(suggestion),
+                        controller: controller,
+                        physics: physics,
+                        scrollDirection: Axis.horizontal,
+                        clipBehavior: Clip.none,
+                        itemCount: suggestions.length,
+                        separatorBuilder: (_, __) => const SizedBox(width: 6),
+                        itemBuilder: (_, idx) {
+                          final suggestion = suggestions[idx];
+                          final isMatchingQuery = _tagQuery.isNotEmpty;
+                          return LiquidSpringInteraction(
+                            onTap: () => _addTag(suggestion),
+                            borderRadius: BorderRadius.circular(12),
+                            inflateOnPress: true,
+                            scaleDelta: 0.06,
+                            maxDragOffset: 2.0,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
                                 borderRadius: BorderRadius.circular(12),
-                                inflateOnPress: true,
-                                scaleDelta: 0.06,
-                                maxDragOffset: 2.0,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 5,
+                                color: isMatchingQuery
+                                    ? p.accent.withValues(
+                                        alpha: p.isLight ? 0.16 : 0.24,
+                                      )
+                                    : (p.isLight
+                                        ? Colors.white.withValues(alpha: 0.46)
+                                        : Colors.white.withValues(alpha: 0.07)),
+                                border: Border.all(
+                                  color: isMatchingQuery
+                                      ? p.accent.withValues(alpha: 0.55)
+                                      : (p.isLight
+                                          ? Colors.white.withValues(alpha: 0.72)
+                                          : Colors.white
+                                              .withValues(alpha: 0.15)),
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.history_rounded,
+                                    size: 12.5,
+                                    color:
+                                        isMatchingQuery ? p.accent : p.inkMuted,
                                   ),
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(12),
-                                    color: isMatchingQuery
-                                        ? p.accent.withValues(
-                                            alpha: p.isLight ? 0.16 : 0.24,
-                                          )
-                                        : (p.isLight
-                                              ? Colors.white.withValues(
-                                                  alpha: 0.46,
-                                                )
-                                              : Colors.white.withValues(
-                                                  alpha: 0.07,
-                                                )),
-                                    border: Border.all(
-                                      color: isMatchingQuery
-                                          ? p.accent.withValues(alpha: 0.55)
-                                          : (p.isLight
-                                                ? Colors.white.withValues(
-                                                    alpha: 0.72,
-                                                  )
-                                                : Colors.white.withValues(
-                                                    alpha: 0.15,
-                                                  )),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    '#$suggestion',
+                                    style: TextStyle(
+                                      color: isMatchingQuery ? p.accent : p.ink,
+                                      fontSize: 11.5,
+                                      fontWeight: isMatchingQuery
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
                                     ),
                                   ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        Icons.history_rounded,
-                                        size: 12.5,
-                                        color: isMatchingQuery
-                                            ? p.accent
-                                            : p.inkMuted,
-                                      ),
-                                      const SizedBox(width: 4),
-                                      Text(
-                                        '#$suggestion',
-                                        style: TextStyle(
-                                          color: isMatchingQuery
-                                              ? p.accent
-                                              : p.ink,
-                                          fontSize: 11.5,
-                                          fontWeight: isMatchingQuery
-                                              ? FontWeight.w700
-                                              : FontWeight.w500,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
                     ),
                   ),
                 ),
@@ -1390,8 +1379,7 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen>
   }
 
   Widget _buildReaderCard(DiaryPalette p, dynamic l) {
-    final hasContent =
-        _titleController.text.trim().isNotEmpty ||
+    final hasContent = _titleController.text.trim().isNotEmpty ||
         _cachedMarkdown.trim().isNotEmpty;
 
     return LiquidGlassSurface.card(

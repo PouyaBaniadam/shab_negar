@@ -755,56 +755,54 @@ void main() {
   float minDim = min(res.x, res.y);
   vec2 p = (fragCoord - 0.5 * res) / minDim;
 
-  if (uTransition >= 0.999 || abs(uCurrMoodId - uPrevMoodId) < 0.1) {
-    vec3 steadyCol = evaluateMoodScene(uCurrMoodId, uv, p, uTime);
-    fragColor = vec4(clamp(steadyCol, 0.0, 1.0), 1.0);
-    return;
-  }
-
-  vec2 originPx = uTouchOrigin * res;
-  vec2 deltaFromTouch = (fragCoord - originPx) / minDim;
-  float dist = length(deltaFromTouch);
-  vec2 dir = dist > 0.0001 ? (deltaFromTouch / dist) : vec2(0.0, 1.0);
-
-  float maxReach = length(res / minDim) * 1.12;
-  float inv = 1.0 - clamp(uTransition, 0.0, 1.0);
-  float easedProg = 1.0 - inv * inv * inv;
-  float waveRadius = easedProg * maxReach;
-
-  // Exact trig identity for sin(6*theta + phase) without atan()
-  float c1 = dir.x;
-  float s1 = dir.y;
-  float c3 = 4.0 * c1 * c1 * c1 - 3.0 * c1;
-  float s3 = 3.0 * s1 - 4.0 * s1 * s1 * s1;
-  float sin6 = 2.0 * s3 * c3;
-  float cos6 = c3 * c3 - s3 * s3;
-  float phase = uTime * 5.0;
-  float edgeWobble = (sin6 * cos(phase) + cos6 * sin(phase)) * 0.025 * (1.0 - easedProg);
-  float signedDist = (dist + edgeWobble) - waveRadius;
-
-  float ringWidth = 0.16;
-  float revealMask = 1.0 - smoothstep(-ringWidth * 0.60, ringWidth * 0.60, signedDist);
-
+  bool isSteady = (uTransition >= 0.999 || abs(uCurrMoodId - uPrevMoodId) < 0.1);
+  vec2 sampleUv = uv;
+  vec2 sampleP = p;
+  float revealMask = 1.0;
   float ringMask = 0.0;
-  vec2 warpOffset = vec2(0.0);
-  if (abs(signedDist) < ringWidth * 1.5) {
-    ringMask = exp(-(signedDist * signedDist) / (ringWidth * ringWidth * 0.28));
-    float rippleOsc = sin(signedDist * 30.0 - uTransition * 10.0);
-    warpOffset = dir * ringMask * rippleOsc * 0.028 * (1.0 - easedProg);
+  float easedProg = 1.0;
+
+  if (!isSteady) {
+    vec2 originPx = uTouchOrigin * res;
+    vec2 deltaFromTouch = (fragCoord - originPx) / minDim;
+    float dist = length(deltaFromTouch);
+    vec2 dir = dist > 0.0001 ? (deltaFromTouch / dist) : vec2(0.0, 1.0);
+
+    float maxReach = length(res / minDim) * 1.12;
+    float inv = 1.0 - clamp(uTransition, 0.0, 1.0);
+    easedProg = 1.0 - inv * inv * inv;
+    float waveRadius = easedProg * maxReach;
+
+    float c1 = dir.x;
+    float s1 = dir.y;
+    float c3 = 4.0 * c1 * c1 * c1 - 3.0 * c1;
+    float s3 = 3.0 * s1 - 4.0 * s1 * s1 * s1;
+    float sin6 = 2.0 * s3 * c3;
+    float cos6 = c3 * c3 - s3 * s3;
+    float phase = uTime * 5.0;
+    float edgeWobble = (sin6 * cos(phase) + cos6 * sin(phase)) * 0.025 * (1.0 - easedProg);
+    float signedDist = (dist + edgeWobble) - waveRadius;
+
+    float ringWidth = 0.16;
+    revealMask = 1.0 - smoothstep(-ringWidth * 0.60, ringWidth * 0.60, signedDist);
+
+    if (abs(signedDist) < ringWidth * 1.5) {
+      ringMask = exp(-(signedDist * signedDist) / (ringWidth * ringWidth * 0.28));
+      float rippleOsc = sin(signedDist * 30.0 - uTransition * 10.0);
+      vec2 warpOffset = dir * ringMask * rippleOsc * 0.028 * (1.0 - easedProg);
+      sampleUv = clamp(uv + warpOffset, 0.0, 1.0);
+      sampleP = p + warpOffset;
+    }
   }
 
-  vec2 warpedUv = clamp(uv + warpOffset, 0.0, 1.0);
-  vec2 warpedP = p + warpOffset;
-
-  vec3 finalCol;
-  if (revealMask <= 0.001) {
-    finalCol = evaluateMoodScene(uPrevMoodId, warpedUv, warpedP, uTime);
-  } else if (revealMask >= 0.999) {
-    finalCol = evaluateMoodScene(uCurrMoodId, warpedUv, warpedP, uTime);
-  } else {
-    vec3 prevCol = evaluateMoodScene(uPrevMoodId, warpedUv, warpedP, uTime);
-    vec3 currCol = evaluateMoodScene(uCurrMoodId, warpedUv, warpedP, uTime);
-    finalCol = mix(prevCol, currCol, revealMask);
+  // Only 2 call sites total (down from 5) -> dramatically faster shader compilation.
+  vec3 finalCol = vec3(0.0);
+  if (revealMask < 0.999) {
+    finalCol = evaluateMoodScene(uPrevMoodId, sampleUv, sampleP, uTime);
+  }
+  if (revealMask > 0.001) {
+    vec3 currCol = evaluateMoodScene(uCurrMoodId, sampleUv, sampleP, uTime);
+    finalCol = (revealMask < 0.999) ? mix(finalCol, currCol, revealMask) : currCol;
   }
 
   if (ringMask > 0.001) {

@@ -3,6 +3,7 @@ import 'dart:io' show Platform;
 import 'package:animated_theme_switcher/animated_theme_switcher.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart'
     hide LiquidGlassScope;
 import 'package:shamsi_date/shamsi_date.dart';
@@ -66,11 +67,12 @@ class _HomeScreenState extends State<HomeScreen> {
 
   final Map<String, ThanosSnapController> _snapControllers = {};
   final TextEditingController _searchCtrl = TextEditingController();
+  final List<String> _selectedTags = [];
+  Map<String, int> _coOccurrenceCounts = const {};
   DateTime _focusedDate = DateTime.now();
   Map<String, DiaryMood?> _monthIndicators = {};
   List<DiaryEntry> _recentEntries = [];
   List<String> _allTags = [];
-  String? _activeTagFilter;
   String _searchQuery = '';
   bool? _lastIsPersian;
   bool _isExportingBackup = false;
@@ -107,13 +109,43 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   static String _normalizeSearch(String raw) {
-    return raw.trim().replaceAll('ي', 'ی').replaceAll('ك', 'ک').toLowerCase();
+    return raw
+        .trim()
+        .replaceAll('ي', 'ی')
+        .replaceAll('ك', 'ک')
+        .toLowerCase();
   }
 
   void _onSearchChanged() {
     final next = _normalizeSearch(_searchCtrl.text);
     if (next == _searchQuery || !mounted) return;
     setState(() => _searchQuery = next);
+  }
+
+  bool _isTagSelected(String tag) {
+    final lower = tag.toLowerCase();
+    return _selectedTags.any((t) => t.toLowerCase() == lower);
+  }
+
+  void _toggleTagFilter(String tag) {
+    HapticFeedback.selectionClick();
+    setState(() {
+      final lower = tag.toLowerCase();
+      final idx = _selectedTags.indexWhere((t) => t.toLowerCase() == lower);
+      if (idx >= 0) {
+        _selectedTags.removeAt(idx);
+      } else {
+        _selectedTags.add(tag);
+      }
+    });
+    _refresh();
+  }
+
+  void _clearTagFilters() {
+    if (_selectedTags.isEmpty) return;
+    HapticFeedback.selectionClick();
+    setState(() => _selectedTags.clear());
+    _refresh();
   }
 
   List<DiaryEntry> get _visibleEntries {
@@ -137,11 +169,8 @@ class _HomeScreenState extends State<HomeScreen> {
       start = DiaryDateKey.fromJalali(Jalali(j.year, j.month, 1));
       end = DiaryDateKey.fromJalali(Jalali(j.year, j.month, j.monthLength));
     } else {
-      final lastDay = DateTime(
-        _focusedDate.year,
-        _focusedDate.month + 1,
-        0,
-      ).day;
+      final lastDay =
+          DateTime(_focusedDate.year, _focusedDate.month + 1, 0).day;
       start = DiaryDateKey.fromDateTime(
         DateTime(_focusedDate.year, _focusedDate.month, 1),
       );
@@ -150,20 +179,41 @@ class _HomeScreenState extends State<HomeScreen> {
       );
     }
 
-    final indicators = await widget.repository.getMonthEntryIndicators(
-      start,
-      end,
-    );
+    final indicators =
+        await widget.repository.getMonthEntryIndicators(start, end);
     final allTags = await widget.repository.getAllTags();
 
-    if (_activeTagFilter != null && !allTags.contains(_activeTagFilter)) {
-      _activeTagFilter = null;
+    final allTagsLower = allTags.map((t) => t.toLowerCase()).toSet();
+    _selectedTags.removeWhere((t) => !allTagsLower.contains(t.toLowerCase()));
+
+    List<DiaryEntry> entries;
+    if (_selectedTags.isEmpty) {
+      entries = await widget.repository.getAllEntries(limit: _recentLimit);
+    } else {
+      final candidates = await widget.repository.getAllEntries(
+        tagFilter: _selectedTags.first,
+      );
+      if (_selectedTags.length == 1) {
+        entries = candidates;
+      } else {
+        final requiredLower =
+            _selectedTags.map((t) => t.toLowerCase()).toSet();
+        entries = candidates.where((entry) {
+          final entryLower = entry.tags.map((t) => t.toLowerCase()).toSet();
+          return requiredLower.every(entryLower.contains);
+        }).toList();
+      }
     }
 
-    final entries = await widget.repository.getAllEntries(
-      tagFilter: _activeTagFilter,
-      limit: _activeTagFilter == null ? _recentLimit : null,
-    );
+    final coCounts = <String, int>{};
+    if (_selectedTags.isNotEmpty) {
+      for (final entry in entries) {
+        for (final tag in entry.tags) {
+          final k = tag.toLowerCase();
+          coCounts[k] = (coCounts[k] ?? 0) + 1;
+        }
+      }
+    }
 
     final activeKeys = entries.map((e) => e.dateKey).toSet();
     _snapControllers.removeWhere((k, _) => !activeKeys.contains(k));
@@ -173,6 +223,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _monthIndicators = indicators;
         _allTags = allTags;
         _recentEntries = entries;
+        _coOccurrenceCounts = coCounts;
       });
     }
   }
@@ -186,7 +237,11 @@ class _HomeScreenState extends State<HomeScreen> {
       context,
       repository: widget.repository,
       allTags: _allTags,
-      initialSelectedTag: initialTag ?? _activeTagFilter,
+      initialSelectedTag: initialTag,
+      initialSelectedTags:
+          initialTag == null && _selectedTags.isNotEmpty
+              ? List.of(_selectedTags)
+              : null,
       morphFrom: morphAnchor,
     );
     if (chosenDateKey == null || !mounted) return;
@@ -303,16 +358,31 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  DiaryMood? _resolveKnownMood(String dateKey) {
+    if (_monthIndicators.containsKey(dateKey)) {
+      return _monthIndicators[dateKey];
+    }
+    for (final entry in _recentEntries) {
+      if (entry.dateKey == dateKey) return entry.mood;
+    }
+    return null;
+  }
+
   Future<void> _openDay(String dateKey) async {
     await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => DiaryDetailScreen(
           dateKey: dateKey,
+          initialMood: _resolveKnownMood(dateKey),
           repository: widget.repository,
           vaultService: widget.vaultService,
           reminderService: widget.reminderService,
           onTagSelected: (tag) {
-            setState(() => _activeTagFilter = tag);
+            setState(() {
+              _selectedTags
+                ..clear()
+                ..add(tag);
+            });
             _refresh();
           },
         ),
@@ -442,6 +512,111 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  Widget _buildActiveAndBar(DiaryPalette p, dynamic l) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(14),
+        color: p.accent.withValues(alpha: p.isLight ? 0.08 : 0.13),
+        border: Border.all(color: p.accent.withValues(alpha: 0.28)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: SizedBox(
+              height: 28,
+              child: DiarySilkyScroll.horizontal(
+                builder: (ctx, controller, physics, _) => ListView.builder(
+                  controller: controller,
+                  physics: physics,
+                  scrollDirection: Axis.horizontal,
+                  itemCount: _selectedTags.length * 2 - 1,
+                  itemBuilder: (_, i) {
+                    if (i.isOdd) {
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        child: Center(
+                          child: Text(
+                            '&',
+                            textDirection: TextDirection.ltr,
+                            style: TextStyle(
+                              color: p.accent,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      );
+                    }
+                    final tag = _selectedTags[i ~/ 2];
+                    return MouseRegion(
+                      cursor: SystemMouseCursors.click,
+                      child: GestureDetector(
+                        onTap: () => _toggleTagFilter(tag),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: p.accent.withValues(
+                              alpha: p.isLight ? 0.18 : 0.26,
+                            ),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: p.accent.withValues(alpha: 0.55),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                '#$tag',
+                                style: TextStyle(
+                                  color: p.accent,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              Icon(
+                                Icons.close_rounded,
+                                size: 13,
+                                color: p.accent,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: GestureDetector(
+              onTap: _clearTagFilters,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                child: Text(
+                  l.clearFilter,
+                  style: TextStyle(
+                    color: p.inkMuted,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildTopBar(
     BuildContext context,
     DiaryPalette p,
@@ -503,9 +678,8 @@ class _HomeScreenState extends State<HomeScreen> {
                             : Icons.light_mode_outlined,
                         iconColor: p.ink,
                         onTap: () {
-                          final nextBrightness = p.isLight
-                              ? Brightness.dark
-                              : Brightness.light;
+                          final nextBrightness =
+                              p.isLight ? Brightness.dark : Brightness.light;
                           widget.prefsService.setBrightness(nextBrightness);
                           ThemeSwitcher.of(switcherContext).changeTheme(
                             theme: AppTheme.build(nextBrightness),
@@ -600,13 +774,11 @@ class _HomeScreenState extends State<HomeScreen> {
     final rightPaneEndPad = hPad + 8.0;
     final mainPaneWidth =
         screenWidth - hPad - rightPaneEndPad - sidebarWidth - columnGap;
-    final crossAxisCount = mainPaneWidth >= 1120
-        ? 3
-        : (mainPaneWidth >= 620 ? 2 : 1);
+    final crossAxisCount =
+        mainPaneWidth >= 1120 ? 3 : (mainPaneWidth >= 620 ? 2 : 1);
 
     final todayKey = DiaryDateKey.todayKey();
-    final hasTodayEntry =
-        _monthIndicators.containsKey(todayKey) ||
+    final hasTodayEntry = _monthIndicators.containsKey(todayKey) ||
         _recentEntries.any((e) => e.dateKey == todayKey);
 
     return Padding(
@@ -657,17 +829,12 @@ class _HomeScreenState extends State<HomeScreen> {
                         const SizedBox(height: 16),
                         _DesktopTagsCard(
                           allTags: _allTags,
-                          activeTagFilter: _activeTagFilter,
+                          selectedTags: _selectedTags,
+                          coOccurrenceCounts: _coOccurrenceCounts,
                           onOpenExplorer: (anchor) =>
                               _openTagExplorer(morphAnchor: anchor),
-                          onTagTap: (tag) {
-                            setState(() {
-                              _activeTagFilter = _activeTagFilter == tag
-                                  ? null
-                                  : tag;
-                            });
-                            _refresh();
-                          },
+                          onToggleTag: _toggleTagFilter,
+                          onClearAll: _clearTagFilters,
                         ),
                       ],
                     ],
@@ -694,7 +861,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         0,
                         topInset + 76,
                         rightPaneEndPad,
-                        14,
+                        _selectedTags.length > 1 ? 10 : 14,
                       ),
                       sliver: SliverToBoxAdapter(
                         child: _buildDesktopMainHeader(
@@ -705,6 +872,18 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       ),
                     ),
+                    if (_selectedTags.length > 1)
+                      SliverPadding(
+                        padding: EdgeInsetsDirectional.fromSTEB(
+                          0,
+                          0,
+                          rightPaneEndPad,
+                          14,
+                        ),
+                        sliver: SliverToBoxAdapter(
+                          child: _buildActiveAndBar(p, l),
+                        ),
+                      ),
                     if (visibleEntries.isEmpty)
                       SliverToBoxAdapter(
                         child: Padding(
@@ -721,15 +900,17 @@ class _HomeScreenState extends State<HomeScreen> {
                             child: Column(
                               children: [
                                 Icon(
-                                  _searchQuery.isNotEmpty
-                                      ? Icons.search_off_rounded
+                                  (_searchQuery.isNotEmpty ||
+                                          _selectedTags.isNotEmpty)
+                                      ? Icons.filter_list_off_rounded
                                       : Icons.menu_book_rounded,
                                   size: 36,
                                   color: p.inkMuted.withValues(alpha: 0.6),
                                 ),
                                 const SizedBox(height: 10),
                                 Text(
-                                  _searchQuery.isNotEmpty
+                                  (_searchQuery.isNotEmpty ||
+                                          _selectedTags.isNotEmpty)
                                       ? l.searchNoResults
                                       : l.recentEditsEmpty,
                                   textAlign: TextAlign.center,
@@ -767,19 +948,12 @@ class _HomeScreenState extends State<HomeScreen> {
                               onCompleted: () => _performDeletion(entry),
                               child: _RecentEntryCard(
                                 entry: entry,
-                                activeTagFilter: _activeTagFilter,
+                                selectedTags: _selectedTags,
                                 isDesktopGrid: false,
                                 onTap: () => _openDay(entry.dateKey),
                                 onDeleteTap: () =>
                                     _confirmAndSnapEntry(entry, snapCtrl),
-                                onTagTap: (tag) {
-                                  setState(() {
-                                    _activeTagFilter = _activeTagFilter == tag
-                                        ? null
-                                        : tag;
-                                  });
-                                  _refresh();
-                                },
+                                onTagTap: _toggleTagFilter,
                               ),
                             );
                           },
@@ -794,41 +968,37 @@ class _HomeScreenState extends State<HomeScreen> {
                         sliver: SliverGrid(
                           gridDelegate:
                               SliverGridDelegateWithFixedCrossAxisCount(
-                                crossAxisCount: crossAxisCount,
-                                mainAxisExtent: 172,
-                                crossAxisSpacing: 14,
-                                mainAxisSpacing: 14,
-                              ),
-                          delegate: SliverChildBuilderDelegate((_, idx) {
-                            final entry = visibleEntries[idx];
-                            final snapCtrl = _snapControllers.putIfAbsent(
-                              entry.dateKey,
-                              () => ThanosSnapController(),
-                            );
-                            return ThanosSnapDeletable(
-                              key: ValueKey('snap_${entry.dateKey}'),
-                              controller: snapCtrl,
-                              shrinkAfter: false,
-                              particleSize: _desktopCardParticleSize,
-                              onCompleted: () => _performDeletion(entry),
-                              child: _RecentEntryCard(
-                                entry: entry,
-                                activeTagFilter: _activeTagFilter,
-                                isDesktopGrid: true,
-                                onTap: () => _openDay(entry.dateKey),
-                                onDeleteTap: () =>
-                                    _confirmAndSnapEntry(entry, snapCtrl),
-                                onTagTap: (tag) {
-                                  setState(() {
-                                    _activeTagFilter = _activeTagFilter == tag
-                                        ? null
-                                        : tag;
-                                  });
-                                  _refresh();
-                                },
-                              ),
-                            );
-                          }, childCount: visibleEntries.length),
+                            crossAxisCount: crossAxisCount,
+                            mainAxisExtent: 172,
+                            crossAxisSpacing: 14,
+                            mainAxisSpacing: 14,
+                          ),
+                          delegate: SliverChildBuilderDelegate(
+                            (_, idx) {
+                              final entry = visibleEntries[idx];
+                              final snapCtrl = _snapControllers.putIfAbsent(
+                                entry.dateKey,
+                                () => ThanosSnapController(),
+                              );
+                              return ThanosSnapDeletable(
+                                key: ValueKey('snap_${entry.dateKey}'),
+                                controller: snapCtrl,
+                                shrinkAfter: false,
+                                particleSize: _desktopCardParticleSize,
+                                onCompleted: () => _performDeletion(entry),
+                                child: _RecentEntryCard(
+                                  entry: entry,
+                                  selectedTags: _selectedTags,
+                                  isDesktopGrid: true,
+                                  onTap: () => _openDay(entry.dateKey),
+                                  onDeleteTap: () =>
+                                      _confirmAndSnapEntry(entry, snapCtrl),
+                                  onTagTap: _toggleTagFilter,
+                                ),
+                              );
+                            },
+                            childCount: visibleEntries.length,
+                          ),
                         ),
                       ),
                   ],
@@ -850,6 +1020,10 @@ class _HomeScreenState extends State<HomeScreen> {
     final countText = context.isPersian
         ? DiaryDateKey.toPersianDigits('$visibleCount')
         : '$visibleCount';
+    final hasSingleTag = _selectedTags.length == 1;
+    final headerTitle = _selectedTags.isEmpty
+        ? l.recentEditsTitle
+        : (hasSingleTag ? l.filterByTag(_selectedTags.first) : l.tagsLabel);
 
     return Row(
       children: [
@@ -857,7 +1031,7 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Row(
             children: [
               Icon(
-                _activeTagFilter != null
+                _selectedTags.isNotEmpty
                     ? Icons.tag_rounded
                     : Icons.history_rounded,
                 size: 20,
@@ -866,9 +1040,7 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(width: 8),
               Flexible(
                 child: Text(
-                  _activeTagFilter != null
-                      ? l.filterByTag(_activeTagFilter!)
-                      : l.recentEditsTitle,
+                  headerTitle,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -880,10 +1052,8 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               const SizedBox(width: 8),
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 9,
-                  vertical: 2.5,
-                ),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 9, vertical: 2.5),
                 decoration: BoxDecoration(
                   color: p.accent.withValues(alpha: 0.16),
                   borderRadius: BorderRadius.circular(10),
@@ -897,19 +1067,14 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
               ),
-              if (_activeTagFilter != null) ...[
+              if (hasSingleTag) ...[
                 const SizedBox(width: 10),
                 LiquidGlassSurface.card(
                   borderRadius: 14,
                   tintOverride: p.accent,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 5,
-                  ),
-                  onTap: () {
-                    setState(() => _activeTagFilter = null);
-                    _refresh();
-                  },
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  onTap: _clearTagFilters,
                   stretchOnTouch: true,
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -932,7 +1097,10 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
         const SizedBox(width: 16),
-        SizedBox(width: 280, child: _buildSearchField(p, l)),
+        SizedBox(
+          width: 280,
+          child: _buildSearchField(p, l),
+        ),
       ],
     );
   }
@@ -943,7 +1111,8 @@ class _HomeScreenState extends State<HomeScreen> {
     dynamic l,
     double hPad,
   ) {
-    final tagCountStr = context.isPersian
+    final isPersian = context.isPersian;
+    final tagCountStr = isPersian
         ? DiaryDateKey.toPersianDigits('${_allTags.length}')
         : '${_allTags.length}';
 
@@ -1006,40 +1175,63 @@ class _HomeScreenState extends State<HomeScreen> {
               Builder(
                 builder: (_) {
                   final tag = _allTags[i];
-                  final active = _activeTagFilter == tag;
-                  return LiquidGlassSurface.card(
-                    borderRadius: 16,
-                    tintOverride: active ? p.accent : null,
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    stretchOnTouch: true,
-                    onTap: () {
-                      setState(() {
-                        _activeTagFilter = active ? null : tag;
-                      });
-                      _refresh();
-                    },
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          '#$tag',
-                          style: TextStyle(
-                            color: active ? p.accent : p.ink,
-                            fontSize: 12.5,
-                            fontWeight: active
-                                ? FontWeight.w700
-                                : FontWeight.w500,
+                  final active = _isTagSelected(tag);
+                  final coCount = _coOccurrenceCounts[tag.toLowerCase()] ?? 0;
+                  final isDimmed =
+                      _selectedTags.isNotEmpty && !active && coCount == 0;
+                  return Opacity(
+                    opacity: isDimmed ? 0.42 : 1.0,
+                    child: LiquidGlassSurface.card(
+                      borderRadius: 16,
+                      tintOverride: active ? p.accent : null,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      stretchOnTouch: true,
+                      onTap: () => _toggleTagFilter(tag),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (active) ...[
+                            Icon(
+                              Icons.check_rounded,
+                              size: 13.5,
+                              color: p.accent,
+                            ),
+                            const SizedBox(width: 4),
+                          ],
+                          Text(
+                            '#$tag',
+                            style: TextStyle(
+                              color: active ? p.accent : p.ink,
+                              fontSize: 12.5,
+                              fontWeight:
+                                  active ? FontWeight.w700 : FontWeight.w500,
+                            ),
                           ),
-                        ),
-                        if (active) ...[
-                          const SizedBox(width: 5),
-                          Icon(
-                            Icons.close_rounded,
-                            size: 13.5,
-                            color: p.accent,
-                          ),
+                          if (_selectedTags.isNotEmpty &&
+                              !active &&
+                              coCount > 0) ...[
+                            const SizedBox(width: 5),
+                            Text(
+                              isPersian
+                                  ? DiaryDateKey.toPersianDigits('$coCount')
+                                  : '$coCount',
+                              style: TextStyle(
+                                color: p.inkMuted,
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                          if (active) ...[
+                            const SizedBox(width: 5),
+                            Icon(
+                              Icons.close_rounded,
+                              size: 13.5,
+                              color: p.accent,
+                            ),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
                   );
                 },
@@ -1065,6 +1257,10 @@ class _HomeScreenState extends State<HomeScreen> {
     final countStr = context.isPersian
         ? DiaryDateKey.toPersianDigits('${visibleEntries.length}')
         : '${visibleEntries.length}';
+    final hasSingleTag = _selectedTags.length == 1;
+    final headerTitle = _selectedTags.isEmpty
+        ? l.recentEditsTitle
+        : (hasSingleTag ? l.filterByTag(_selectedTags.first) : l.tagsLabel);
 
     return ScrollbarTheme(
       data: const ScrollbarThemeData(
@@ -1111,21 +1307,23 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: Row(
                   children: [
                     Icon(
-                      _activeTagFilter != null
+                      _selectedTags.isNotEmpty
                           ? Icons.tag_rounded
                           : Icons.history_rounded,
                       size: 18,
                       color: p.accent,
                     ),
                     const SizedBox(width: 7),
-                    Text(
-                      _activeTagFilter != null
-                          ? l.filterByTag(_activeTagFilter!)
-                          : l.recentEditsTitle,
-                      style: TextStyle(
-                        color: p.ink,
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w700,
+                    Flexible(
+                      child: Text(
+                        headerTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: p.ink,
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -1149,7 +1347,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       ),
                     const Spacer(),
-                    if (_activeTagFilter != null)
+                    if (hasSingleTag)
                       LiquidGlassSurface.card(
                         borderRadius: 14,
                         tintOverride: p.accent,
@@ -1157,10 +1355,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           horizontal: 10,
                           vertical: 5,
                         ),
-                        onTap: () {
-                          setState(() => _activeTagFilter = null);
-                          _refresh();
-                        },
+                        onTap: _clearTagFilters,
                         stretchOnTouch: true,
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
@@ -1186,19 +1381,23 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
             ),
+            if (_selectedTags.length > 1)
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(hPad, 0, hPad, 10),
+                sliver: SliverToBoxAdapter(
+                  child: _buildActiveAndBar(p, l),
+                ),
+              ),
             SliverPadding(
               padding: EdgeInsets.fromLTRB(hPad, 0, hPad, 12),
-              sliver: SliverToBoxAdapter(child: _buildSearchField(p, l)),
+              sliver: SliverToBoxAdapter(
+                child: _buildSearchField(p, l),
+              ),
             ),
             if (visibleEntries.isEmpty)
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    hPad,
-                    6,
-                    hPad,
-                    bottomInset + 116,
-                  ),
+                  padding: EdgeInsets.fromLTRB(hPad, 6, hPad, bottomInset + 116),
                   child: LiquidGlassSurface.card(
                     borderRadius: 22,
                     padding: const EdgeInsets.symmetric(
@@ -1208,15 +1407,15 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: Column(
                       children: [
                         Icon(
-                          _searchQuery.isNotEmpty
-                              ? Icons.search_off_rounded
+                          (_searchQuery.isNotEmpty || _selectedTags.isNotEmpty)
+                              ? Icons.filter_list_off_rounded
                               : Icons.menu_book_rounded,
                           size: 30,
                           color: p.inkMuted.withValues(alpha: 0.6),
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          _searchQuery.isNotEmpty
+                          (_searchQuery.isNotEmpty || _selectedTags.isNotEmpty)
                               ? l.searchNoResults
                               : l.recentEditsEmpty,
                           textAlign: TextAlign.center,
@@ -1250,18 +1449,16 @@ class _HomeScreenState extends State<HomeScreen> {
                       confirmDismiss: (_) async {
                         final confirmed = await _askConfirmDelete();
                         if (confirmed == true && mounted) {
-                          Future.delayed(
-                            const Duration(milliseconds: 120),
-                            () async {
-                              if (!mounted) return;
-                              final ctrl =
-                                  _snapControllers[entry.dateKey] ?? snapCtrl;
-                              final snapped = await ctrl.snap();
-                              if (!snapped && mounted) {
-                                await _performDeletion(entry);
-                              }
-                            },
-                          );
+                          Future.delayed(const Duration(milliseconds: 120),
+                              () async {
+                            if (!mounted) return;
+                            final ctrl =
+                                _snapControllers[entry.dateKey] ?? snapCtrl;
+                            final snapped = await ctrl.snap();
+                            if (!snapped && mounted) {
+                              await _performDeletion(entry);
+                            }
+                          });
                         }
                         return false;
                       },
@@ -1290,19 +1487,12 @@ class _HomeScreenState extends State<HomeScreen> {
                         onCompleted: () => _performDeletion(entry),
                         child: _RecentEntryCard(
                           entry: entry,
-                          activeTagFilter: _activeTagFilter,
+                          selectedTags: _selectedTags,
                           isDesktopGrid: false,
                           onTap: () => _openDay(entry.dateKey),
                           onDeleteTap: () =>
                               _confirmAndSnapEntry(entry, snapCtrl),
-                          onTagTap: (tag) {
-                            setState(() {
-                              _activeTagFilter = _activeTagFilter == tag
-                                  ? null
-                                  : tag;
-                            });
-                            _refresh();
-                          },
+                          onTagTap: _toggleTagFilter,
                         ),
                       ),
                     );
@@ -1328,8 +1518,8 @@ class _HomeScreenState extends State<HomeScreen> {
     final hPad = isWideDesktop
         ? 24.0
         : (screenWidth > 760
-              ? (screenWidth - 720) / 2
-              : (isDesktopOs ? 22.0 : 16.0));
+            ? (screenWidth - 720) / 2
+            : (isDesktopOs ? 22.0 : 16.0));
     final visibleEntries = _visibleEntries;
 
     return ThemeSwitchingArea(
@@ -1364,7 +1554,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 top: 0,
                 left: 0,
                 right: 0,
-                child: LiquidScrollEdgeFade(isTop: true, height: topInset + 72),
+                child: LiquidScrollEdgeFade(
+                  isTop: true,
+                  height: topInset + 72,
+                ),
               ),
               Positioned(
                 bottom: 0,
@@ -1491,7 +1684,11 @@ class _TodayHeroCard extends StatelessWidget {
               ],
             ),
           ),
-          Icon(Icons.arrow_forward_ios_rounded, size: 14, color: p.accent),
+          Icon(
+            Icons.arrow_forward_ios_rounded,
+            size: 14,
+            color: p.accent,
+          ),
         ],
       ),
     );
@@ -1517,9 +1714,8 @@ class _MonthlyMoodSummaryCard extends StatelessWidget {
     final sortedMoods = counts.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
 
-    final countStr = isPersian
-        ? DiaryDateKey.toPersianDigits('$totalDays')
-        : '$totalDays';
+    final countStr =
+        isPersian ? DiaryDateKey.toPersianDigits('$totalDays') : '$totalDays';
 
     return LiquidGlassSurface.card(
       borderRadius: 24,
@@ -1542,10 +1738,8 @@ class _MonthlyMoodSummaryCard extends StatelessWidget {
                 ),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 2.5,
-                ),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
                 decoration: BoxDecoration(
                   color: p.accent.withValues(alpha: 0.16),
                   borderRadius: BorderRadius.circular(9),
@@ -1642,22 +1836,32 @@ class _MonthlyMoodSummaryCard extends StatelessWidget {
 
 class _DesktopTagsCard extends StatelessWidget {
   final List<String> allTags;
-  final String? activeTagFilter;
+  final List<String> selectedTags;
+  final Map<String, int> coOccurrenceCounts;
   final ValueChanged<dynamic> onOpenExplorer;
-  final ValueChanged<String> onTagTap;
+  final ValueChanged<String> onToggleTag;
+  final VoidCallback onClearAll;
 
   const _DesktopTagsCard({
     required this.allTags,
-    required this.activeTagFilter,
+    required this.selectedTags,
+    required this.coOccurrenceCounts,
     required this.onOpenExplorer,
-    required this.onTagTap,
+    required this.onToggleTag,
+    required this.onClearAll,
   });
+
+  bool _isSelected(String tag) {
+    final lower = tag.toLowerCase();
+    return selectedTags.any((t) => t.toLowerCase() == lower);
+  }
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final l = context.l10n;
-    final tagCountStr = context.isPersian
+    final isPersian = context.isPersian;
+    final tagCountStr = isPersian
         ? DiaryDateKey.toPersianDigits('${allTags.length}')
         : '${allTags.length}';
 
@@ -1696,6 +1900,22 @@ class _DesktopTagsCard extends StatelessWidget {
                 ),
               ),
               const Spacer(),
+              if (selectedTags.isNotEmpty)
+                TextButton(
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                  ),
+                  onPressed: onClearAll,
+                  child: Text(
+                    l.clearFilter,
+                    style: TextStyle(
+                      color: p.inkMuted,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
               GlassMorphTrigger(
                 builder: (_, anchor) => TextButton(
                   style: TextButton.styleFrom(
@@ -1723,41 +1943,92 @@ class _DesktopTagsCard extends StatelessWidget {
               for (final tag in allTags)
                 Builder(
                   builder: (_) {
-                    final active = activeTagFilter == tag;
-                    return LiquidSpringInteraction(
-                      onTap: () => onTagTap(tag),
-                      borderRadius: BorderRadius.circular(11),
-                      maxDragOffset: 2.0,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 5,
-                        ),
-                        decoration: BoxDecoration(
+                    final active = _isSelected(tag);
+                    final coCount = coOccurrenceCounts[tag.toLowerCase()] ?? 0;
+                    final isDimmed =
+                        selectedTags.isNotEmpty && !active && coCount == 0;
+                    return Opacity(
+                      opacity: isDimmed ? 0.42 : 1.0,
+                      child: MouseRegion(
+                        cursor: SystemMouseCursors.click,
+                        child: LiquidSpringInteraction(
+                          onTap: () => onToggleTag(tag),
                           borderRadius: BorderRadius.circular(11),
-                          color: active
-                              ? p.accent.withValues(
-                                  alpha: p.isLight ? 0.22 : 0.30,
-                                )
-                              : (p.isLight
-                                    ? Colors.white.withValues(alpha: 0.50)
-                                    : Colors.white.withValues(alpha: 0.08)),
-                          border: Border.all(
-                            color: active
-                                ? p.accent
-                                : (p.isLight
-                                      ? Colors.white.withValues(alpha: 0.72)
-                                      : Colors.white.withValues(alpha: 0.14)),
-                          ),
-                        ),
-                        child: Text(
-                          '#$tag',
-                          style: TextStyle(
-                            color: active ? p.accent : p.ink,
-                            fontSize: 12,
-                            fontWeight: active
-                                ? FontWeight.w700
-                                : FontWeight.w500,
+                          maxDragOffset: 2.0,
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 160),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(11),
+                              color: active
+                                  ? p.accent.withValues(
+                                      alpha: p.isLight ? 0.22 : 0.30,
+                                    )
+                                  : (p.isLight
+                                      ? Colors.white.withValues(alpha: 0.50)
+                                      : Colors.white.withValues(alpha: 0.08)),
+                              border: Border.all(
+                                color: active
+                                    ? p.accent
+                                    : (p.isLight
+                                        ? Colors.white.withValues(alpha: 0.72)
+                                        : Colors.white.withValues(alpha: 0.14)),
+                                width: active ? 1.3 : 1.0,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (active) ...[
+                                  Icon(
+                                    Icons.check_rounded,
+                                    size: 13,
+                                    color: p.accent,
+                                  ),
+                                  const SizedBox(width: 4),
+                                ],
+                                Text(
+                                  '#$tag',
+                                  style: TextStyle(
+                                    color: active ? p.accent : p.ink,
+                                    fontSize: 12,
+                                    fontWeight: active
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                  ),
+                                ),
+                                if (selectedTags.isNotEmpty &&
+                                    !active &&
+                                    coCount > 0) ...[
+                                  const SizedBox(width: 5),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 5,
+                                      vertical: 0.5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: p.inkMuted.withValues(alpha: 0.14),
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: Text(
+                                      isPersian
+                                          ? DiaryDateKey.toPersianDigits(
+                                              '$coCount',
+                                            )
+                                          : '$coCount',
+                                      style: TextStyle(
+                                        color: p.inkMuted,
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -1774,7 +2045,7 @@ class _DesktopTagsCard extends StatelessWidget {
 
 class _RecentEntryCard extends StatelessWidget {
   final DiaryEntry entry;
-  final String? activeTagFilter;
+  final List<String> selectedTags;
   final bool isDesktopGrid;
   final VoidCallback onTap;
   final VoidCallback? onDeleteTap;
@@ -1782,17 +2053,21 @@ class _RecentEntryCard extends StatelessWidget {
 
   const _RecentEntryCard({
     required this.entry,
-    required this.activeTagFilter,
+    required this.selectedTags,
     required this.isDesktopGrid,
     required this.onTap,
     this.onDeleteTap,
     required this.onTagTap,
   });
 
+  bool _isSelected(String tag) {
+    final lower = tag.toLowerCase();
+    return selectedTags.any((t) => t.toLowerCase() == lower);
+  }
+
   static String _buildSnippet(String markdown) {
-    final sample = markdown.length > 600
-        ? markdown.substring(0, 600)
-        : markdown;
+    final sample =
+        markdown.length > 600 ? markdown.substring(0, 600) : markdown;
     return sample
         .replaceAll(DiaryMediaToken.inlineExtractPattern, ' ')
         .replaceAll(RegExp(r'::align\[(?:left|center|right)\]::\s*'), '')
@@ -1830,25 +2105,27 @@ class _RecentEntryCard extends StatelessWidget {
     final tagsWidget = entry.tags.isEmpty
         ? null
         : isDesktopGrid
-        ? SizedBox(
-            height: 25,
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
+            ? SizedBox(
+                height: 25,
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (int i = 0; i < entry.tags.length; i++) ...[
+                        if (i > 0) const SizedBox(width: 6),
+                        _buildTagChip(p, entry.tags[i]),
+                      ],
+                    ],
+                  ),
+                ),
+              )
+            : Wrap(
+                spacing: 6,
+                runSpacing: 4,
                 children: [
-                  for (int i = 0; i < entry.tags.length; i++) ...[
-                    if (i > 0) const SizedBox(width: 6),
-                    _buildTagChip(p, entry.tags[i]),
-                  ],
+                  for (final tag in entry.tags) _buildTagChip(p, tag),
                 ],
-              ),
-            ),
-          )
-        : Wrap(
-            spacing: 6,
-            runSpacing: 4,
-            children: [for (final tag in entry.tags) _buildTagChip(p, tag)],
-          );
+              );
 
     return Stack(
       fit: isDesktopGrid ? StackFit.expand : StackFit.loose,
@@ -1994,7 +2271,7 @@ class _RecentEntryCard extends StatelessWidget {
   }
 
   Widget _buildTagChip(DiaryPalette p, String tag) {
-    final isSelected = activeTagFilter == tag;
+    final isSelected = _isSelected(tag);
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       child: LiquidSpringInteraction(

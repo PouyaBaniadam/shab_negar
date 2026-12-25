@@ -5,16 +5,16 @@ packages:
     dependency: transitive
     description:
       name: android_file_picker
-      sha256: a4231d430c2d4f21a5024b69e7830309db79eac8ad20ddad03e7e721db42acb4
-      url: "https://mirror-flutter.runflare.com"
+      sha256: f7f2815a7da15596137b59ab398475d03d3f85f498b505432dce09fce0a942da
+      url: "https://pub.dev"
     source: hosted
-    version: "2.2.2"
+    version: "2.4.1"
   animated_theme_switcher:
     dependency: "direct main"
     description:
       name: animated_theme_switcher
       sha256: "24ccd74437b8db78f6d1ec701804702817bced5f925b1b3419c7a93071e3d3e9"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "2.0.10"
   ansicolor:
@@ -22,23 +22,23 @@ packages:
     description:
       name: ansicolor
       sha256: "50e982d500bc863e1d703448afdbf9e5a72eb48840a4f766fa361ffd6877055f"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "2.0.3"
   archive:
     dependency: "direct main"
     description:
       name: archive
-      sha256: "2fda90592c0afd219c5e285618a98da835cd10df38372666093d25dfe457a2d0"
-      url: "https://mirror-flutter.runflare.com"
+      sha256: "57670d6054bd89d25a1ad52c56ffb8e126e2bef28302e0d36c9a1368a7e74cce"
+      url: "https://pub.dev"
     source: hosted
-    version: "4.7.1"
+    version: "4.8.0"
   args:
     dependency: transitive
     description:
       name: args
       sha256: d0481093c50b1da8910eb0bb301626d4d8eb7284aa739614d2b394ee09e3ea04
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "2.7.0"
   async:
@@ -46,7 +46,7 @@ packages:
     description:
       name: async
       sha256: e2eb0491ba5ddb6177742d2da23904574082139b07c1e33b8503b9f46f3e1a37
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "2.13.1"
   audio_session:
@@ -54,7 +54,7 @@ packages:
     description:
       name: audio_session
       sha256: "2b7fff16a552486d078bfc09a8cde19f426dc6d6329262b684182597bec5b1ac"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "0.1.25"
   boolean_selector:
@@ -62,7 +62,7 @@ packages:
     description:
       name: boolean_selector
       sha256: "8aab1771e1243a5063b8b0ff68042d67334e3feab9e95b9490f9a6ebf73b42ea"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "2.1.2"
   characters:
@@ -70,7 +70,7 @@ packages:
     description:
       name: characters
       sha256: faf38497bda5ead2a8c7615f4f7939df04333478bf32e4173fcb06d428b5716b
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "1.4.1"
   charcode:
@@ -78,7 +78,7 @@ packages:
     description:
       name: charcode
       sha256: fb0f1107cac15a5ea6ef0a6ef71a807b9e4267c713bb93e00e92d737cc8dbd8a
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "1.4.0"
   checked_yaml:
@@ -86,7 +86,7 @@ packages:
     description:
       name: checked_yaml
       sha256: "959525d3162f249993882720d52b7e0c833978df229be20702b33d48d91de70f"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "2.0.4"
   cli_util:
@@ -94,7 +94,7 @@ packages:
     description:
       name: cli_util
       sha256: ff6785f7e9e3c38ac98b2fb035701789de90154024a75b6cb926445e83197d1c
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "0.4.2"
   clock:
@@ -102,7 +102,7 @@ packages:
     description:
       name: clock
       sha256: e51d50bca3217c9a9fa2b41a30e4a38971133f5f9ec7a3d57bae095007f1d28e
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "1.1.3"
   code_assets:
@@ -110,7 +110,7 @@ packages:
     description:
       name: code_assets
       sha256: "1ef22a0be3af9370bd9481ac76db114db92bfe75d5ca2b2d7bc911764478a4d9"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "2.2.0"
   collection:
@@ -118,7 +118,7 @@ packages:
     description:
       name: collection
       sha256: "2f5709ae4d3d59dd8f7cd309b4e023046b57d8a6c82130785d2b0e5868084e76"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "1.19.1"
   cross_file:
@@ -126,7 +126,7 @@ packages:
     description:
       name: cross_file
       sha256: f141ea4f277af142a0356955707f6556f37b03947d39d55585981a06ca437bd6
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "0.3.5+5"
   crypto:
@@ -134,7 +134,7 @@ packages:
     description:
       name: crypto
       sha256: e3626ae6270383c9e3a549f34c9e4cd26c09ae6a9adaab2bf4737a00340efdc4
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "3.0.8"
   csslib:
@@ -142,7 +142,7 @@ packages:
     description:
       name: csslib
       sha256: "09bad715f418841f976c77db72d5398dc1253c21fb9c0c7f0b0b985860b2d58e"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "1.0.2"
   cupertino_icons:
@@ -150,7 +150,7 @@ packages:
     description:
       name: cupertino_icons
       sha256: "41e005c33bd814be4d3096aff55b1908d419fde52ca656c8c47719ec745873cd"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "1.0.9"
   dart_quill_delta:
@@ -158,23 +158,23 @@ packages:
     description:
       name: dart_quill_delta
       sha256: bddb0b2948bd5b5a328f1651764486d162c59a8ccffd4c63e8b2c5e44be1dac4
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "10.8.3"
   dbus:
     dependency: transitive
     description:
       name: dbus
-      sha256: a48d5da28e89bd02196e80d81ed8d7954923d00a0f4a68cc20b575038f023383
-      url: "https://mirror-flutter.runflare.com"
+      sha256: fe6b46eae35441227e9e750656d06a4f40c230fe96e4390da7d7ebc69a60f0b3
+      url: "https://pub.dev"
     source: hosted
-    version: "0.7.15"
+    version: "0.8.1"
   diff_match_patch:
     dependency: transitive
     description:
       name: diff_match_patch
       sha256: "2efc9e6e8f449d0abe15be240e2c2a3bcd977c8d126cfd70598aee60af35c0a4"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "0.4.1"
   fake_async:
@@ -182,7 +182,7 @@ packages:
     description:
       name: fake_async
       sha256: "5368f224a74523e8d2e7399ea1638b37aecfca824a3cc4dfdf77bf1fa905ac44"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "1.3.3"
   ffi:
@@ -190,7 +190,7 @@ packages:
     description:
       name: ffi
       sha256: "6d7fd89431262d8f3125e81b50d3847a091d846eafcd4fdb88dd06f36d705a45"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "2.2.0"
   ffi_leak_tracker:
@@ -198,7 +198,7 @@ packages:
     description:
       name: ffi_leak_tracker
       sha256: "4093d4ef9ca06ffe2786e73bfb25e22aa92112b9bb4ec941f11e3e6b61489a97"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "0.1.2"
   file:
@@ -206,55 +206,55 @@ packages:
     description:
       name: file
       sha256: a3b4f84adafef897088c160faf7dfffb7696046cb13ae90b508c2cbc95d3b8d4
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "7.0.1"
   file_picker:
     dependency: "direct main"
     description:
       name: file_picker
-      sha256: "5b99250437a4d34ee2cdc0686924452103540eaa1c248094b63f07f9d7216f6c"
-      url: "https://mirror-flutter.runflare.com"
+      sha256: "97854995ab7735490bb57036332a65f035810141d370676ddec816fd361b2e38"
+      url: "https://pub.dev"
     source: hosted
-    version: "13.4.1"
+    version: "13.6.3"
   file_picker_darwin:
     dependency: transitive
     description:
       name: file_picker_darwin
-      sha256: "34e3344225bccfa1d45a8af025da58702f13efecad67b763dc0eb2691f388afb"
-      url: "https://mirror-flutter.runflare.com"
+      sha256: aaba39cfab1d393faeb2ab1dd7acbf5e7e0ec72d5dda536fced126a3a34a4e18
+      url: "https://pub.dev"
     source: hosted
-    version: "2.5.2"
+    version: "2.7.1"
   file_picker_linux:
     dependency: transitive
     description:
       name: file_picker_linux
-      sha256: cf3889644e8e54551f5c3a4f98b6b6ef5f0ef85c07d2a0c1a969538983be2f9b
-      url: "https://mirror-flutter.runflare.com"
+      sha256: bb50ad23ba926b90b572705a7d13e1db4d84261e841d09d72218a749b292b678
+      url: "https://pub.dev"
     source: hosted
-    version: "2.0.5"
+    version: "2.1.0"
   file_picker_platform_interface:
     dependency: transitive
     description:
       name: file_picker_platform_interface
-      sha256: a2ef71c4628f92a4471d424576e3bf7042b40a2683c9f9a0e3033a7fc7f7763c
-      url: "https://mirror-flutter.runflare.com"
+      sha256: "9d94eb4c82bb1cc49a986fe8c463f320c65b429c0b47caa1d3e857645babb8d4"
+      url: "https://pub.dev"
     source: hosted
-    version: "4.3.0"
+    version: "4.5.0"
   file_picker_web:
     dependency: transitive
     description:
       name: file_picker_web
-      sha256: "97f7085e3c4f5724595bbd94e8f380f7a690e9066140a5fb711e97ac45a02008"
-      url: "https://mirror-flutter.runflare.com"
+      sha256: "8a1ed3d12401f10ec42a91a568b30207e7937a5a116956b83ba9301344c6da59"
+      url: "https://pub.dev"
     source: hosted
-    version: "4.2.2"
+    version: "4.4.0"
   file_selector_linux:
     dependency: transitive
     description:
       name: file_selector_linux
       sha256: da76400e7872ce7637ffdce12749ec24169c25f6195c28372208e65a24bcd2ab
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "0.9.4+1"
   file_selector_macos:
@@ -262,7 +262,7 @@ packages:
     description:
       name: file_selector_macos
       sha256: d785431f1910aac8a50e5c492cae912320158030a88703c67b9ef7f1f96fd7ba
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "0.9.5+2"
   file_selector_platform_interface:
@@ -270,7 +270,7 @@ packages:
     description:
       name: file_selector_platform_interface
       sha256: "35e0bd61ebcdb91a3505813b055b09b79dfdc7d0aee9c09a7ba59ae4bb13dc85"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "2.7.0"
   file_selector_windows:
@@ -278,7 +278,7 @@ packages:
     description:
       name: file_selector_windows
       sha256: fbefc5fb92c6d3cbe8d284a2cd971b593bb07d2cd6da8557b81a862250b4acec
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "0.9.3+6"
   fixnum:
@@ -286,7 +286,7 @@ packages:
     description:
       name: fixnum
       sha256: b6dc7065e46c974bc7c5f143080a6764ec7a4be6da1285ececdc37be96de53be
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "1.1.1"
   flutter:
@@ -299,7 +299,7 @@ packages:
     description:
       name: flutter_colorpicker
       sha256: "969de5f6f9e2a570ac660fb7b501551451ea2a1ab9e2097e89475f60e07816ea"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "1.1.0"
   flutter_keyboard_visibility_linux:
@@ -307,7 +307,7 @@ packages:
     description:
       name: flutter_keyboard_visibility_linux
       sha256: "6fba7cd9bb033b6ddd8c2beb4c99ad02d728f1e6e6d9b9446667398b2ac39f08"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "1.0.0"
   flutter_keyboard_visibility_macos:
@@ -315,7 +315,7 @@ packages:
     description:
       name: flutter_keyboard_visibility_macos
       sha256: c5c49b16fff453dfdafdc16f26bdd8fb8d55812a1d50b0ce25fc8d9f2e53d086
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "1.0.0"
   flutter_keyboard_visibility_platform_interface:
@@ -323,7 +323,7 @@ packages:
     description:
       name: flutter_keyboard_visibility_platform_interface
       sha256: e43a89845873f7be10cb3884345ceb9aebf00a659f479d1c8f4293fcb37022a4
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "2.0.0"
   flutter_keyboard_visibility_temp_fork:
@@ -331,7 +331,7 @@ packages:
     description:
       name: flutter_keyboard_visibility_temp_fork
       sha256: "364483415622eb1aec43858cd48267a55e2da22c6366fd1eeb75f9ca56b02caa"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "0.1.6"
   flutter_keyboard_visibility_windows:
@@ -339,7 +339,7 @@ packages:
     description:
       name: flutter_keyboard_visibility_windows
       sha256: fc4b0f0b6be9b93ae527f3d527fb56ee2d918cd88bbca438c478af7bcfd0ef73
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "1.0.0"
   flutter_launcher_icons:
@@ -347,7 +347,7 @@ packages:
     description:
       name: flutter_launcher_icons
       sha256: "10f13781741a2e3972126fae08393d3c4e01fa4cd7473326b94b72cf594195e7"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "0.14.4"
   flutter_lints:
@@ -355,7 +355,7 @@ packages:
     description:
       name: flutter_lints
       sha256: "5398f14efa795ffb7a33e9b6a08798b26a180edac4ad7db3f231e40f82ce11e1"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "5.0.0"
   flutter_local_notifications:
@@ -363,7 +363,7 @@ packages:
     description:
       name: flutter_local_notifications
       sha256: fd5fc8966a8b34337ac182dc394f3506139b69d8138d4e9e174a13d6468adcd4
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "22.3.3"
   flutter_local_notifications_linux:
@@ -371,7 +371,7 @@ packages:
     description:
       name: flutter_local_notifications_linux
       sha256: "3b89a4bf095fa5f8a99beeabf982c5bd506c3ad25e7b9e61da945e994dc5b615"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "8.0.2"
   flutter_local_notifications_platform_interface:
@@ -379,7 +379,7 @@ packages:
     description:
       name: flutter_local_notifications_platform_interface
       sha256: "43c3761d916c9bd3d5c7ebbc44d82f4990329840c0c5d62ad5260cc1b5d399bd"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "12.2.0"
   flutter_local_notifications_web:
@@ -387,7 +387,7 @@ packages:
     description:
       name: flutter_local_notifications_web
       sha256: "516afaf97a2d1e67a036c6617321b00d205d72f7a67b6eccf936cd565f985878"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "1.0.0"
   flutter_local_notifications_windows:
@@ -395,7 +395,7 @@ packages:
     description:
       name: flutter_local_notifications_windows
       sha256: "6f43bdd03b171b7a90f22647506fea33e2bb12294b7c7c7a3d690e960a382945"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "3.1.1"
   flutter_localizations:
@@ -408,7 +408,7 @@ packages:
     description:
       name: flutter_markdown
       sha256: "08fb8315236099ff8e90cb87bb2b935e0a724a3af1623000a9cec930468e0f27"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "0.7.7+1"
   flutter_native_splash:
@@ -416,7 +416,7 @@ packages:
     description:
       name: flutter_native_splash
       sha256: "9db4b80b044e9af17cc4b1272137fc7ace0054d879ef8210a76adc34aaf4cdff"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "2.4.8"
   flutter_plugin_android_lifecycle:
@@ -424,7 +424,7 @@ packages:
     description:
       name: flutter_plugin_android_lifecycle
       sha256: "3854fe5e3bff0b113c658f260b90c95dea17c92db0f2addeac2e343dd9969785"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "2.0.35"
   flutter_quill:
@@ -432,7 +432,7 @@ packages:
     description:
       name: flutter_quill
       sha256: "1f773f5f75e2628d80361c2c840c592791a0a157ebd587c9e37cf2cb8b8519b7"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "11.6.0"
   flutter_quill_delta_from_html:
@@ -440,7 +440,7 @@ packages:
     description:
       name: flutter_quill_delta_from_html
       sha256: "0eb801ea8dd498cadc057507af5da794d4c9599ce58b2569cb3d4bb53ba8bed2"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "1.5.3"
   flutter_test:
@@ -458,7 +458,7 @@ packages:
     description:
       name: glob
       sha256: "218aeb56050c714f62a3182775320dfa04602b55074873e24e31bbd39bda96fb"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "2.2.0"
   hooks:
@@ -466,63 +466,63 @@ packages:
     description:
       name: hooks
       sha256: eaac480a35ec0814146c2c48d96aaa829e0e44a7662c88ae84c9edf4bc35651f
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "2.2.0"
   html:
     dependency: transitive
     description:
       name: html
-      sha256: "43b67b8f43321ab066817dfac5619596c98bb1b61624e77203bb4351785f9699"
-      url: "https://mirror-flutter.runflare.com"
+      sha256: "14b94413ed6af755e3df5780fb148bb3280e2062fbe68864a9b7ca5f88bc89c8"
+      url: "https://pub.dev"
     source: hosted
-    version: "0.15.7"
+    version: "0.15.8"
   http:
     dependency: transitive
     description:
       name: http
-      sha256: "87721a4a50b19c7f1d49001e51409bddc46303966ce89a65af4f4e6004896412"
-      url: "https://mirror-flutter.runflare.com"
+      sha256: "79f17b885a65319586e991fd2a5adaf1cb5d42e2a5c284ed9eb214fb7fa0346c"
+      url: "https://pub.dev"
     source: hosted
-    version: "1.6.0"
+    version: "1.7.0"
   http_parser:
     dependency: transitive
     description:
       name: http_parser
-      sha256: "178d74305e7866013777bab2c3d8726205dc5a4dd935297175b19a23a2e66571"
-      url: "https://mirror-flutter.runflare.com"
+      sha256: "4cd9cbf928bc9317e66a752acb5a2bc04b35a69d3297526d6e754eca29b672be"
+      url: "https://pub.dev"
     source: hosted
-    version: "4.1.2"
+    version: "4.1.3"
   image:
     dependency: transitive
     description:
       name: image
-      sha256: bc13f61f0f5cb77936e78ae5dae3800f442718dac5d2bc4654f03c239230ed0c
-      url: "https://mirror-flutter.runflare.com"
+      sha256: c67d4eaad33702d3f0a9fb4becd90bc770ef2b9ffd10410a73335d8ce00b0b05
+      url: "https://pub.dev"
     source: hosted
-    version: "4.13.1"
+    version: "4.14.0"
   image_picker:
     dependency: "direct main"
     description:
       name: image_picker
       sha256: e71b1bd9e40124041128d60fc3034c7b1598e1bba4e570bba0c70301c817013a
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "1.2.4"
   image_picker_android:
     dependency: transitive
     description:
       name: image_picker_android
-      sha256: "8a7823d5d3e884f7780829d85d92110d072bdcd9ed48e2be158d2abe91a912d4"
-      url: "https://mirror-flutter.runflare.com"
+      sha256: a66f212eb1513e09e90dacb52fb9c6bc58c66ede42005f71f4fb1324a6b11d49
+      url: "https://pub.dev"
     source: hosted
-    version: "0.8.13+25"
+    version: "0.8.13+26"
   image_picker_for_web:
     dependency: transitive
     description:
       name: image_picker_for_web
       sha256: "66257a3191ab360d23a55c8241c91a6e329d31e94efa7be9cf7a212e65850214"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "3.1.1"
   image_picker_ios:
@@ -530,7 +530,7 @@ packages:
     description:
       name: image_picker_ios
       sha256: a4aeafbe049ad99882059f186862de6fd5296c708c5805277f6f684165268af1
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "0.8.13+16"
   image_picker_linux:
@@ -538,7 +538,7 @@ packages:
     description:
       name: image_picker_linux
       sha256: "1f81c5f2046b9ab724f85523e4af65be1d47b038160a8c8deed909762c308ed4"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "0.2.2"
   image_picker_macos:
@@ -546,7 +546,7 @@ packages:
     description:
       name: image_picker_macos
       sha256: "86f0f15a309de7e1a552c12df9ce5b59fe927e71385329355aec4776c6a8ec91"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "0.2.2+1"
   image_picker_platform_interface:
@@ -554,7 +554,7 @@ packages:
     description:
       name: image_picker_platform_interface
       sha256: "2dee4b4e3be429db71472c9c559c981498070a61af1ba82e0e4986fc5dadc042"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "2.11.2"
   image_picker_windows:
@@ -562,7 +562,7 @@ packages:
     description:
       name: image_picker_windows
       sha256: d248c86554a72b5495a31c56f060cf73a41c7ff541689327b1a7dbccc33adfae
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "0.2.2"
   intl:
@@ -570,7 +570,7 @@ packages:
     description:
       name: intl
       sha256: "1ca20c894b1717686a2319b8548763d812bc0aabdac580420a44c5178c57a867"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "0.20.3"
   is_ios_simulator:
@@ -578,31 +578,31 @@ packages:
     description:
       name: is_ios_simulator
       sha256: "01321f4f778ec931b5abc216e6922dccf51e3c5db8aef72b3874f6b4c5447374"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "1.0.1"
   jni:
     dependency: transitive
     description:
       name: jni
-      sha256: "19764f78f6b9e0d40f6395b04649d1046eb57f5ccf05afce50cc63e5a82777b0"
-      url: "https://mirror-flutter.runflare.com"
+      sha256: d8a582a3d24d7445b96497f9b0a02c6b12d58f3d8100135c35f5b0d4a6e8fdc6
+      url: "https://pub.dev"
     source: hosted
-    version: "1.2.1"
+    version: "1.3.0"
   jni_flutter:
     dependency: transitive
     description:
       name: jni_flutter
-      sha256: "586594ad345b403bda8a794b0b8a9e34298238b86c2a7d7f15160b092fe9ef3d"
-      url: "https://mirror-flutter.runflare.com"
+      sha256: fc3c47be79a79e184af17ae14359dd9d2d27cf87d17749f809f86d84cd3d8561
+      url: "https://pub.dev"
     source: hosted
-    version: "1.1.0"
+    version: "1.1.1"
   jni_util:
     dependency: transitive
     description:
       name: jni_util
       sha256: "1ba86da04a5f2bf18fde2edb235587e70c5b0fc5bd4ba955f46b00942c3fc35f"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "1.0.0"
   json_annotation:
@@ -610,7 +610,7 @@ packages:
     description:
       name: json_annotation
       sha256: "2a743920d81b7910627f68ee2c9ac1fc0bfee32b9fc3403587d7c6791ca12f80"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "4.12.0"
   just_audio:
@@ -618,7 +618,7 @@ packages:
     description:
       name: just_audio
       sha256: f978d5b4ccea08f267dae0232ec5405c1b05d3f3cd63f82097ea46c015d5c09e
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "0.9.46"
   just_audio_media_kit:
@@ -626,7 +626,7 @@ packages:
     description:
       name: just_audio_media_kit
       sha256: f3cf04c3a50339709e87e90b4e841eef4364ab4be2bdbac0c54cc48679f84d23
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "2.1.0"
   just_audio_platform_interface:
@@ -634,7 +634,7 @@ packages:
     description:
       name: just_audio_platform_interface
       sha256: "2532c8d6702528824445921c5ff10548b518b13f808c2e34c2fd54793b999a6a"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "4.6.0"
   just_audio_web:
@@ -642,7 +642,7 @@ packages:
     description:
       name: just_audio_web
       sha256: "6ba8a2a7e87d57d32f0f7b42856ade3d6a9fbe0f1a11fabae0a4f00bb73f0663"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "0.4.16"
   leak_tracker:
@@ -650,7 +650,7 @@ packages:
     description:
       name: leak_tracker
       sha256: "33e2e26bdd85a0112ec15400c8cbffea70d0f9c3407491f672a2fad47915e2de"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "11.0.2"
   leak_tracker_flutter_testing:
@@ -658,7 +658,7 @@ packages:
     description:
       name: leak_tracker_flutter_testing
       sha256: "1dbc140bb5a23c75ea9c4811222756104fbcd1a27173f0c34ca01e16bea473c1"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "3.0.10"
   leak_tracker_testing:
@@ -666,7 +666,7 @@ packages:
     description:
       name: leak_tracker_testing
       sha256: "8d5a2d49f4a66b49744b23b018848400d23e54caf9463f4eb20df3eb8acb2eb1"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "3.0.2"
   lints:
@@ -674,47 +674,39 @@ packages:
     description:
       name: lints
       sha256: c35bb79562d980e9a453fc715854e1ed39e24e7d0297a880ef54e17f9874a9d7
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "5.1.1"
   liquid_glass_widgets:
     dependency: "direct main"
     description:
       name: liquid_glass_widgets
-      sha256: "846a52bd8d8666568b11ffc2f7523ab35020ca898c7d44ae9e6e704de2084f28"
-      url: "https://mirror-flutter.runflare.com"
+      sha256: "77d34c09a42e88c7b30e71989bd1f85b03ec74a47e8d0351d28347f2a3d1be28"
+      url: "https://pub.dev"
     source: hosted
-    version: "1.25.0"
-  listen:
-    dependency: transitive
-    description:
-      name: listen
-      sha256: "47501a08016a43fcad79252439d723f50f14f88fa7bfd8a177e0a417e5c9e1f2"
-      url: "https://mirror-flutter.runflare.com"
-    source: hosted
-    version: "1.0.1"
+    version: "1.33.0"
   logging:
     dependency: transitive
     description:
       name: logging
       sha256: c8245ada5f1717ed44271ed1c26b8ce85ca3228fd2ffdb75468ab01979309d61
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "1.3.0"
   markdown:
     dependency: "direct main"
     description:
       name: markdown
-      sha256: ee85086ad7698b42522c6ad42fe195f1b9898e4d974a1af4576c1a3a176cada9
-      url: "https://mirror-flutter.runflare.com"
+      sha256: da4d5fb01371422ff394014df98687f37f6c1378ee7bbee858050bd3edb222f5
+      url: "https://pub.dev"
     source: hosted
-    version: "7.3.1"
+    version: "7.4.0"
   matcher:
     dependency: transitive
     description:
       name: matcher
       sha256: "31bd099b47c10cd1aeb55146a2d46ce0277630ecef3f7dae54ad7873f36696cd"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "0.12.20"
   material_color_utilities:
@@ -722,7 +714,7 @@ packages:
     description:
       name: material_color_utilities
       sha256: "9c337007e82b1889149c82ed242ed1cb24a66044e30979c44912381e9be4c48b"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "0.13.0"
   media_kit:
@@ -730,7 +722,7 @@ packages:
     description:
       name: media_kit
       sha256: ae9e79597500c7ad6083a3c7b7b7544ddabfceacce7ae5c9709b0ec16a5d6643
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "1.2.6"
   media_kit_libs_linux:
@@ -738,7 +730,7 @@ packages:
     description:
       name: media_kit_libs_linux
       sha256: "2b473399a49ec94452c4d4ae51cfc0f6585074398d74216092bf3d54aac37ecf"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "1.2.1"
   media_kit_libs_windows_video:
@@ -746,7 +738,7 @@ packages:
     description:
       name: media_kit_libs_windows_video
       sha256: dff76da2778729ab650229e6b4ec6ec111eb5151431002cbd7ea304ff1f112ab
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "1.0.11"
   media_kit_video:
@@ -754,7 +746,7 @@ packages:
     description:
       name: media_kit_video
       sha256: afaa509e7b7e0bf247557a3a740cde903a52c34ace9810f94500e127bd7b043d
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "2.0.1"
   meta:
@@ -762,7 +754,7 @@ packages:
     description:
       name: meta
       sha256: "307249ce4ff29d58a18e97f6345f539382eb9c9c29ecda628900f31de0443dd9"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "1.19.0"
   mime:
@@ -770,7 +762,7 @@ packages:
     description:
       name: mime
       sha256: bd47de35f07e27267e69c8c8b22edf9473bfee170a60d60fcc93730c5144b7f6
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "2.1.0"
   native_toolchain_c:
@@ -778,7 +770,7 @@ packages:
     description:
       name: native_toolchain_c
       sha256: "6c049c1ca4854a8dc0f118042eefef3e3eac572ad9e5f4047e44cf3dcb9191f0"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "0.19.7"
   objective_c:
@@ -786,7 +778,7 @@ packages:
     description:
       name: objective_c
       sha256: c965d264fd4b0b4dd402dce9d049b70656bf98d3ca108b9bc55d2544ceadbe5e
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "9.6.4"
   package_config:
@@ -794,7 +786,7 @@ packages:
     description:
       name: package_config
       sha256: ffcf4cf3d6c0b74ac43708d9f56625506e8a68aa935abe9d267a7330f320eb5d
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "3.0.0"
   package_info_plus:
@@ -802,7 +794,7 @@ packages:
     description:
       name: package_info_plus
       sha256: "73ef2cd5c11a7548f9b7f6fc2a4f6113de2e64aa2a70de63feede95548822908"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "10.2.2"
   package_info_plus_platform_interface:
@@ -810,7 +802,7 @@ packages:
     description:
       name: package_info_plus_platform_interface
       sha256: db762cb2f4f25ee60fb6359773861b0f199e00b90d237bd85a76a1e806b46ef4
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "4.1.0"
   path:
@@ -818,63 +810,63 @@ packages:
     description:
       name: path
       sha256: "75cca69d1490965be98c73ceaea117e8a04dd21217b37b292c9ddbec0d955bc5"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "1.9.1"
   path_provider:
     dependency: "direct main"
     description:
       name: path_provider
-      sha256: a7f4874f987173da295a61c181b8ee71dab59b332a486b391babf26a1b884825
-      url: "https://mirror-flutter.runflare.com"
+      sha256: "0c96a414722bb63f2aa059adef62ff675bb019630b02d45813aedd09669fd413"
+      url: "https://pub.dev"
     source: hosted
-    version: "2.1.6"
+    version: "2.1.7"
   path_provider_android:
     dependency: transitive
     description:
       name: path_provider_android
-      sha256: "69cbd515a62b94d32a7944f086b2f82b4ac40a1d45bebfc00813a430ab2dabcd"
-      url: "https://mirror-flutter.runflare.com"
+      sha256: "693fca03a13351f1c019085a36e29f5d94d443c175fd0d09b4ff09549842c4e1"
+      url: "https://pub.dev"
     source: hosted
-    version: "2.3.1"
+    version: "2.3.2"
   path_provider_foundation:
     dependency: transitive
     description:
       name: path_provider_foundation
-      sha256: "2a376b7d6392d80cd3705782d2caa734ca4727776db0b6ec36ef3f1855197699"
-      url: "https://mirror-flutter.runflare.com"
+      sha256: "1e1fa79fd9210a9ebda0aa028d002bc12e26aeddedb8df7cc4a0df2f12210359"
+      url: "https://pub.dev"
     source: hosted
-    version: "2.6.0"
+    version: "2.6.1"
   path_provider_linux:
     dependency: transitive
     description:
       name: path_provider_linux
-      sha256: "58c2005f147315b11e9b4a7bc889cd5203e250cba8e3f012dae259b4972b5c16"
-      url: "https://mirror-flutter.runflare.com"
+      sha256: ecd7eae0db36b742336cf775faffc863214082b931525500eb28eb7e9fd4f498
+      url: "https://pub.dev"
     source: hosted
-    version: "2.2.2"
+    version: "2.2.3"
   path_provider_platform_interface:
     dependency: transitive
     description:
       name: path_provider_platform_interface
       sha256: "484838772624c3a4b94f1e44a3e19897fee738f2d5c4ce448443b0417f7c9dda"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "2.1.3"
   path_provider_windows:
     dependency: transitive
     description:
       name: path_provider_windows
-      sha256: bd6f00dbd873bfb70d0761682da2b3a2c2fccc2b9e84c495821639601d81afe7
-      url: "https://mirror-flutter.runflare.com"
+      sha256: "55c8a9db8b7ff3c0daac6f1072388de2a5b340a7e3b3ce144bb3948f8a371cf3"
+      url: "https://pub.dev"
     source: hosted
-    version: "2.3.0"
+    version: "2.3.1"
   petitparser:
     dependency: transitive
     description:
       name: petitparser
       sha256: "2f1564aadb14215e478563b5406cb80729d022158c01dc50c96013c2f7eb4790"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "7.1.0"
   platform:
@@ -882,7 +874,7 @@ packages:
     description:
       name: platform
       sha256: a36d119c13416516a7b5913fbe8af8531e11633d784c550b2125f76c758524ec
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "3.2.0"
   plugin_platform_interface:
@@ -890,7 +882,7 @@ packages:
     description:
       name: plugin_platform_interface
       sha256: "4820fbfdb9478b1ebae27888254d445073732dae3d6ea81f0b7e06d5dedc3f02"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "2.1.8"
   posix:
@@ -898,7 +890,7 @@ packages:
     description:
       name: posix
       sha256: "613646d076944f3acc125830af935b48d4b8a57a388691547bbfd25b434f4d63"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "6.5.4"
   process:
@@ -906,7 +898,7 @@ packages:
     description:
       name: process
       sha256: "4242ba3508d37e01808bdf71ad1d5bb93a8d671bf2e7450e6b1b353fb0808891"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "5.0.6"
   pub_semver:
@@ -914,7 +906,7 @@ packages:
     description:
       name: pub_semver
       sha256: "261236774e8b1d69cfc6b9eabbc96c40f25e7a2d6b171f3385d4f65d5734fb24"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "2.2.1"
   quill_native_bridge:
@@ -922,7 +914,7 @@ packages:
     description:
       name: quill_native_bridge
       sha256: "53c7ee4e900ce63fcf566391c5c20a939890cfcf000486d325f451869d23a281"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "11.2.0"
   quill_native_bridge_android:
@@ -930,7 +922,7 @@ packages:
     description:
       name: quill_native_bridge_android
       sha256: "763f2066d252a10c04cc66add7b7fa967bae8d25aefcd180d5ac808f5af4d143"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "0.0.2"
   quill_native_bridge_ios:
@@ -938,7 +930,7 @@ packages:
     description:
       name: quill_native_bridge_ios
       sha256: "31f9a0a955f85fbcd2576fdb6feb1879c70d770980d7f0118b7f2c0621c6b745"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "0.0.3"
   quill_native_bridge_linux:
@@ -946,7 +938,7 @@ packages:
     description:
       name: quill_native_bridge_linux
       sha256: "310ba83ed5bc049033224e9be1e9433d9000e2ad1357c47ece9c0fbc61f4ecad"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "0.0.3"
   quill_native_bridge_macos:
@@ -954,7 +946,7 @@ packages:
     description:
       name: quill_native_bridge_macos
       sha256: "1c0631bd1e2eee765a8b06017c5286a4e829778f4585736e048eb67c97af8a77"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "0.0.1"
   quill_native_bridge_platform_interface:
@@ -962,7 +954,7 @@ packages:
     description:
       name: quill_native_bridge_platform_interface
       sha256: "8264a2bdb8a294c31377a27b46c0f8717fa9f968cf113f7dc52d332ed9c84526"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "0.0.2+1"
   quill_native_bridge_web:
@@ -970,7 +962,7 @@ packages:
     description:
       name: quill_native_bridge_web
       sha256: "7c723f6824b0250d7f33e8b6c23f2f8eb0103fe48ee7ebf47ab6786b64d5c05d"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "0.0.2"
   quill_native_bridge_windows:
@@ -978,7 +970,7 @@ packages:
     description:
       name: quill_native_bridge_windows
       sha256: a23cd4d0d4477188d2dd4bc6db886fe5cb27e2d555b94434bc2b471d5d7558f5
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "0.1.1"
   quiver:
@@ -986,7 +978,7 @@ packages:
     description:
       name: quiver
       sha256: ea0b925899e64ecdfbf9c7becb60d5b50e706ade44a85b2363be2a22d88117d2
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "3.2.2"
   record:
@@ -994,7 +986,7 @@ packages:
     description:
       name: record
       sha256: "3bbb68002de8bb2fc7178b6c955254fa882e2fe4c33fa98db4b98dd662d8a1d6"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "7.2.0"
   record_android:
@@ -1002,23 +994,23 @@ packages:
     description:
       name: record_android
       sha256: "68c8cb40628a460b2a8bdf746697bd798a71cca7b03b8dac20e752d50425900f"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "2.3.0"
   record_darwin:
     dependency: transitive
     description:
       name: record_darwin
-      sha256: "6ff6477febaa928ae3a294014f1254c766aaf6bb8f288f02cbe7cda1b9e9be87"
-      url: "https://mirror-flutter.runflare.com"
+      sha256: "0ca6a91c80f0f676d8d5155b7870f7d6605b8be3b5ce3337ee8937ab03cf6393"
+      url: "https://pub.dev"
     source: hosted
-    version: "2.0.0"
+    version: "2.0.1"
   record_linux:
     dependency: transitive
     description:
       name: record_linux
       sha256: a2c1680b908c899e8198ad46e553adbfba4d66fe41c1314705cf3afb888f8033
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "2.2.0"
   record_platform_interface:
@@ -1026,7 +1018,7 @@ packages:
     description:
       name: record_platform_interface
       sha256: "970b2a2c4ac4dc666adca8a41fefc3c4b0c62ef1dfc3c46ba5400def7155ac1a"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "2.2.0"
   record_use:
@@ -1034,23 +1026,23 @@ packages:
     description:
       name: record_use
       sha256: "1cb8564af8d43b464294411db9217f5ec04891c6f22ee2c32d73ae05e88a6bd2"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "1.1.1"
   record_web:
     dependency: transitive
     description:
       name: record_web
-      sha256: "15852c45e3ac621090d919373faa5400ddffaf28403525359041132526a02b1d"
-      url: "https://mirror-flutter.runflare.com"
+      sha256: "947a4f190d4e874ba66bbcdf41c55e7fbddc1192b84020e0fb7d8c1519b7c762"
+      url: "https://pub.dev"
     source: hosted
-    version: "2.2.0"
+    version: "2.2.1"
   record_windows:
     dependency: transitive
     description:
       name: record_windows
       sha256: c708162ff3195e4b8898242410b66233a5081699f519226c4afe985d1eb877e0
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "2.4.0"
   rxdart:
@@ -1058,7 +1050,7 @@ packages:
     description:
       name: rxdart
       sha256: "5c3004a4a8dbb94bd4bf5412a4def4acdaa12e12f269737a5751369e12d1a962"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "0.28.0"
   safe_local_storage:
@@ -1066,7 +1058,7 @@ packages:
     description:
       name: safe_local_storage
       sha256: "89dbd3ac1b98459b07dbfa101b918dff1a9ded737cb3e3724aaa41e8ff32fa90"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "2.0.9"
   shamsi_date:
@@ -1074,7 +1066,7 @@ packages:
     description:
       name: shamsi_date
       sha256: "0383fddc9bce91e9e08de0c909faf93c3ab3a0e532abd271fb0dcf5d0617487b"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "1.1.1"
   silky_scroll:
@@ -1082,7 +1074,7 @@ packages:
     description:
       name: silky_scroll
       sha256: "5c8135d1b60c1637d2456972b67c11bb0658358be3772f6e244db5e3d04d7e59"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "2.7.0"
   sky_engine:
@@ -1095,31 +1087,31 @@ packages:
     description:
       name: source_span
       sha256: "56a02f1f4cd1a2d96303c0144c93bd6d909eea6bee6bf5a0e0b685edbd4c47ab"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "1.10.2"
   sqflite:
     dependency: "direct main"
     description:
       name: sqflite
-      sha256: ed2ff27268e051bde8f0848d6ab86e0f6c01566484d3d358a46ff5e842b36216
-      url: "https://mirror-flutter.runflare.com"
+      sha256: bf2de447f90270654affca8ce75e17eee68bc3dfe333def75bf21b3cfd39d789
+      url: "https://pub.dev"
     source: hosted
-    version: "2.4.6"
+    version: "2.4.8"
   sqflite_android:
     dependency: transitive
     description:
       name: sqflite_android
-      sha256: e75917dbfe721e6938fc4ff18d3e61549f17cf88a4eba189e2b270290d0c9be3
-      url: "https://mirror-flutter.runflare.com"
+      sha256: c88a6f704fef798d6dc963e2bb86615fc0880f09202e1fa905a3eda423c8a6ef
+      url: "https://pub.dev"
     source: hosted
-    version: "2.4.6"
+    version: "2.4.8"
   sqflite_common:
     dependency: transitive
     description:
       name: sqflite_common
       sha256: ef817cad357aa0b58455367fe291b9aa1973d7141a9b2cc038461e40d0db6062
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "2.5.19"
   sqflite_common_ffi:
@@ -1127,7 +1119,7 @@ packages:
     description:
       name: sqflite_common_ffi
       sha256: "6cab7807a0fc5b254ed294477bed122c726cb006ad80a5f726bc9dda6e4f7d9d"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "2.4.8"
   sqflite_darwin:
@@ -1135,23 +1127,23 @@ packages:
     description:
       name: sqflite_darwin
       sha256: "6ef57df819b502e306d0b58ba6cb614952d294b825c003feba3c47764c20a825"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "2.4.6"
   sqflite_platform_interface:
     dependency: transitive
     description:
       name: sqflite_platform_interface
-      sha256: "7bfeb7f9e09761147e8e3a4ff3f1d8979fe46a736f03f3805f572599ade69308"
-      url: "https://mirror-flutter.runflare.com"
+      sha256: "2d465ed58e4d7da95fddd92919ca1cd29cd19fe087b3165eac914bec6fe22437"
+      url: "https://pub.dev"
     source: hosted
-    version: "2.4.4"
+    version: "2.4.4+1"
   sqlite3:
     dependency: transitive
     description:
       name: sqlite3
       sha256: "6739b101e64a0e7c882e64aae4bbba985a655a59cbb0fac7d67765e29ae35e24"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "3.9.4"
   stack_trace:
@@ -1159,7 +1151,7 @@ packages:
     description:
       name: stack_trace
       sha256: "277654b3034d17ac6f9f1cb5595db011b1d5d41e8806866db28e0abaa101c490"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "1.12.2"
   stream_channel:
@@ -1167,7 +1159,7 @@ packages:
     description:
       name: stream_channel
       sha256: "969e04c80b8bcdf826f8f16579c7b14d780458bd97f56d107d3950fdbeef059d"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "2.1.4"
   string_scanner:
@@ -1175,39 +1167,39 @@ packages:
     description:
       name: string_scanner
       sha256: "921cd31725b72fe181906c6a94d987c78e3b98c2e205b397ea399d4054872b43"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "1.4.1"
   synchronized:
     dependency: transitive
     description:
       name: synchronized
-      sha256: a77637ebe1460f3b48cac89a790d2eb634f0a8593cab0d3f340c6db174ba9b94
-      url: "https://mirror-flutter.runflare.com"
+      sha256: "3a36b5dba31187941b52b68e13311f0d8c1b638b2864af50eaf2f91d249d072a"
+      url: "https://pub.dev"
     source: hosted
-    version: "3.6.1+1"
+    version: "3.6.1+3"
   term_glyph:
     dependency: transitive
     description:
       name: term_glyph
       sha256: "7f554798625ea768a7518313e58f83891c7f5024f88e46e7182a4558850a4b8e"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "1.2.2"
   test_api:
     dependency: transitive
     description:
       name: test_api
-      sha256: "0a10344e901e5b2e63819567951cb6a06673ed6b84f40462188ff5a0c41f371f"
-      url: "https://mirror-flutter.runflare.com"
+      sha256: "2a122cbe059f8b610d3a5415f42e255b6c17b1f21eee1d960f31080237fb4f11"
+      url: "https://pub.dev"
     source: hosted
-    version: "0.7.14"
+    version: "0.7.12"
   thanos_snap_effect:
     dependency: "direct main"
     description:
       name: thanos_snap_effect
       sha256: "728595a48480c58244d9851f2182b6d43f78470074697c61e1ffc061f8a1234f"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "0.0.9"
   timezone:
@@ -1215,7 +1207,7 @@ packages:
     description:
       name: timezone
       sha256: "9f4e5a1a0e4fef7dd3424842c0575db01bfb7a11730e8d55753fcd5c5c98767b"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "0.11.2"
   typed_data:
@@ -1223,7 +1215,7 @@ packages:
     description:
       name: typed_data
       sha256: f9049c039ebfeb4cf7a7104a675823cd72dba8297f264b6637062516699fa006
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "1.4.0"
   universal_io:
@@ -1231,7 +1223,7 @@ packages:
     description:
       name: universal_io
       sha256: f63cbc48103236abf48e345e07a03ce5757ea86285ed313a6a032596ed9301e2
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "2.3.1"
   universal_platform:
@@ -1239,7 +1231,7 @@ packages:
     description:
       name: universal_platform
       sha256: "64e16458a0ea9b99260ceb5467a214c1f298d647c659af1bff6d3bf82536b1ec"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "1.1.0"
   uri_parser:
@@ -1247,7 +1239,7 @@ packages:
     description:
       name: uri_parser
       sha256: "051c62e5f693de98ca9f130ee707f8916e2266945565926be3ff20659f7853ce"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "3.0.2"
   url_launcher:
@@ -1255,7 +1247,7 @@ packages:
     description:
       name: url_launcher
       sha256: e8cc955c97e06df9879140a1fe301f3d493f01b7c62dec7f46834be31d7e9fda
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "6.3.3"
   url_launcher_android:
@@ -1263,7 +1255,7 @@ packages:
     description:
       name: url_launcher_android
       sha256: b8073b1e5173d63afe1a18985a75896d72f759d3bc1817eb1ae8d26e8527cceb
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "6.3.35"
   url_launcher_ios:
@@ -1271,7 +1263,7 @@ packages:
     description:
       name: url_launcher_ios
       sha256: "8faa1aab294f1ab4040b43660c887b0418d5fa4f0cffef76a484e6aa1092eb4a"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "6.4.2"
   url_launcher_linux:
@@ -1279,7 +1271,7 @@ packages:
     description:
       name: url_launcher_linux
       sha256: "10f86fef4c2c43563fa6c211ff9cf757adf4d3ab762c56bd430664a947d70cd0"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "3.2.3"
   url_launcher_macos:
@@ -1287,7 +1279,7 @@ packages:
     description:
       name: url_launcher_macos
       sha256: "5e835a3b869c2d70325349c81c5a45c28e20791265b67b2669da6b08c5cd5201"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "3.2.6"
   url_launcher_platform_interface:
@@ -1295,7 +1287,7 @@ packages:
     description:
       name: url_launcher_platform_interface
       sha256: "552f8a1e663569be95a8190206a38187b531910283c3e982193e4f2733f01029"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "2.3.2"
   url_launcher_web:
@@ -1303,31 +1295,31 @@ packages:
     description:
       name: url_launcher_web
       sha256: "85c81589622fbc87c1c683aaea164d3604a7777495a79d91e39ffcdec39ddb34"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "2.4.3"
   url_launcher_windows:
     dependency: transitive
     description:
       name: url_launcher_windows
-      sha256: "6c5ad3f22cd4c38e089b81963b3cd7bb83b111b2df5dce008bb066162f42e429"
-      url: "https://mirror-flutter.runflare.com"
+      sha256: "6c8c27735f7fe778dce3d6e534d3b480ca58ad82432514c9d8c43bf94290e665"
+      url: "https://pub.dev"
     source: hosted
-    version: "3.1.6"
+    version: "3.1.7"
   uuid:
     dependency: "direct main"
     description:
       name: uuid
-      sha256: "9b129329f58692f6e6578329498a8fe9fbe98f090beb764ffbb8ee2eadd01dcd"
-      url: "https://mirror-flutter.runflare.com"
+      sha256: "83dbef912bd344d484f1fabbde8e38e83c81b1a78d77f15d22017325e12ba013"
+      url: "https://pub.dev"
     source: hosted
-    version: "4.6.0"
+    version: "4.7.0"
   vector_math:
     dependency: transitive
     description:
       name: vector_math
       sha256: fa49e1674cb84acb900141714e6c6e1f9ae099827c24d141430ff6819db4e1bc
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "2.4.4"
   video_player:
@@ -1335,7 +1327,7 @@ packages:
     description:
       name: video_player
       sha256: "07ae1e03f2d4c8e2e9a75ee678f90acbc4506d4458a9c628512d119a1eee5754"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "2.14.1"
   video_player_android:
@@ -1343,23 +1335,23 @@ packages:
     description:
       name: video_player_android
       sha256: dbae03b7d74b30f2265f0d0c97849b26d2763811bbe6440b93ccd2281041c03a
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "2.13.0"
   video_player_avfoundation:
     dependency: transitive
     description:
       name: video_player_avfoundation
-      sha256: "69782f89ed334b6a316d87ded16b07816d18e4c0952b69a88a1b502afb45fe3b"
-      url: "https://mirror-flutter.runflare.com"
+      sha256: "0cfda676a6be169159cae63be46786d5cc1b13fbd69866246a254ce1349e444f"
+      url: "https://pub.dev"
     source: hosted
-    version: "2.12.5"
+    version: "2.12.6"
   video_player_media_kit:
     dependency: "direct main"
     description:
       name: video_player_media_kit
       sha256: "66c5f30e2700f4528154320e708f89f4a80075b2451bebc6fef73a15d63a3fca"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "2.0.0"
   video_player_platform_interface:
@@ -1367,7 +1359,7 @@ packages:
     description:
       name: video_player_platform_interface
       sha256: "92c0fbabe20c788e71fd10d26cea998d0d253282e65d145aed0818731cf593ce"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "6.9.0"
   video_player_web:
@@ -1375,7 +1367,7 @@ packages:
     description:
       name: video_player_web
       sha256: "9f3c00be2ef9b76a95d94ac5119fb843dca6f2c69e6c9968f6f2b6c9e7afbdeb"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "2.4.0"
   vm_service:
@@ -1383,23 +1375,23 @@ packages:
     description:
       name: vm_service
       sha256: "89b11d62e1040ee681af3b4f1c97a803ecbf010c6e8b9c5896ee5b08c3bf7b78"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "15.4.0"
   wakelock_plus:
     dependency: transitive
     description:
       name: wakelock_plus
-      sha256: "22b3e7e937721de70e63c85e7139f4ac781dc22863b9262431a53ac030eb074b"
-      url: "https://mirror-flutter.runflare.com"
+      sha256: "39a1d99085cf3190d41305bca05f0c0d77522f355f7f99bb648ee231192d9d68"
+      url: "https://pub.dev"
     source: hosted
-    version: "1.8.0"
+    version: "1.8.2"
   wakelock_plus_platform_interface:
     dependency: transitive
     description:
       name: wakelock_plus_platform_interface
       sha256: "764c25504562abc8ac3406f5d175f126b276e6ba916c7c2675690b73368ca384"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "1.7.0"
   web:
@@ -1407,7 +1399,7 @@ packages:
     description:
       name: web
       sha256: e119e82ac4795c7925103b7cf3768191f33941b99e7ccffbd6c645201d9f606b
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "1.1.2"
   win32:
@@ -1415,39 +1407,39 @@ packages:
     description:
       name: win32
       sha256: a0b93865d5644f11cf6a8c3f6db909f1ec168958b5805f6cc684adea957cd63d
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "6.4.0"
   windows_file_picker:
     dependency: transitive
     description:
       name: windows_file_picker
-      sha256: cd1be37ada0abcfaa55bddb7410e8515844e35cd77669c35d9a28a15722299d8
-      url: "https://mirror-flutter.runflare.com"
+      sha256: b71e85917b0ec2bae23c2c08336c22384590231e6572cc61b6e1060eff66c892
+      url: "https://pub.dev"
     source: hosted
-    version: "2.0.2"
+    version: "2.2.0"
   xdg_directories:
     dependency: transitive
     description:
       name: xdg_directories
       sha256: "7a3f37b05d989967cdddcbb571f1ea834867ae2faa29725fd085180e0883aa15"
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "1.1.0"
   xml:
     dependency: transitive
     description:
       name: xml
-      sha256: "971043b3a0d3da28727e40ed3e0b5d18b742fa5a68665cca88e74b7876d5e025"
-      url: "https://mirror-flutter.runflare.com"
+      sha256: "0fe8cc98946def31cbcbc8734aa4067031e6f65ea3a78a508060bfed2200bfeb"
+      url: "https://pub.dev"
     source: hosted
-    version: "6.6.1"
+    version: "7.1.0"
   yaml:
     dependency: transitive
     description:
       name: yaml
       sha256: f67cdd8e07d3c6329146aaef1ba043542b3134c12489f553ca9a7435d1068aea
-      url: "https://mirror-flutter.runflare.com"
+      url: "https://pub.dev"
     source: hosted
     version: "3.1.4"
 sdks:

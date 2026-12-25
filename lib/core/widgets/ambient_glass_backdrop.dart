@@ -19,6 +19,7 @@ class _ShaderClock extends ChangeNotifier {
 }
 
 /// Mood-driven GPU fragment shader backdrop with:
+/// - Deferred loading support (`enableShader`) for instant route pushes
 /// - Smooth continuous 20 FPS ambient motion for all moods (including Neutral)
 /// - Full 60/120Hz radial liquid shockwave transition
 /// - Automatic pause on Focus Mode / Keyboard open / Background / Reduce Motion
@@ -28,6 +29,7 @@ class AmbientGlassBackdrop extends StatefulWidget {
   final Color? moodAccent;
   final Offset? touchOrigin;
   final bool isFocusMode;
+  final bool enableShader;
 
   const AmbientGlassBackdrop({
     super.key,
@@ -35,6 +37,7 @@ class AmbientGlassBackdrop extends StatefulWidget {
     this.moodAccent,
     this.touchOrigin,
     this.isFocusMode = false,
+    this.enableShader = true,
   });
 
   static Future<void> preload() async {
@@ -78,12 +81,11 @@ class _AmbientGlassBackdropState extends State<AmbientGlassBackdrop>
 
   static Future<ui.FragmentProgram> _loadProgram() {
     return _loadingFuture ??=
-        ui.FragmentProgram.fromAsset('shaders/mood_atmosphere.frag').then((
-          program,
-        ) {
-          _cachedProgram = program;
-          return program;
-        });
+        ui.FragmentProgram.fromAsset('shaders/mood_atmosphere.frag')
+            .then((program) {
+      _cachedProgram = program;
+      return program;
+    });
   }
 
   ui.FragmentShader? _shader;
@@ -120,24 +122,25 @@ class _AmbientGlassBackdropState extends State<AmbientGlassBackdrop>
       _waveOrigin = widget.touchOrigin!;
     }
 
-    _transitionCtrl =
-        AnimationController(
-            vsync: this,
-            duration: const Duration(milliseconds: 820),
-            value: 1.0,
-          )
-          ..addListener(_onTransitionTick)
-          ..addStatusListener((_) => _syncAnimationState());
+    _transitionCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 820),
+      value: 1.0,
+    )
+      ..addListener(_onTransitionTick)
+      ..addStatusListener((_) => _syncAnimationState());
 
     _painterRepaint = Listenable.merge([_clock, _transitionCtrl]);
-    _ensureShaderLoaded();
+    if (widget.enableShader) {
+      _ensureShaderLoaded();
+    }
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _view = View.maybeOf(context);
-    _tickerEnabled = TickerMode.of(context);
+    _tickerEnabled = TickerMode.valuesOf(context).enabled;
     _reduceMotion = MediaQuery.disableAnimationsOf(context);
     _updateKeyboardState();
     _syncAnimationState();
@@ -167,8 +170,24 @@ class _AmbientGlassBackdropState extends State<AmbientGlassBackdrop>
     final nextMood = widget.mood ?? _inferMoodFromColor(widget.moodAccent);
     final nextId = _moodToShaderId(nextMood);
     final nextColor = nextMood?.color ?? widget.moodAccent;
+    final justEnabledShader = !oldWidget.enableShader && widget.enableShader;
 
-    if (nextId != _currMoodId || nextColor != _currMoodColor) {
+    if (justEnabledShader) {
+      // Snap cleanly to the entry's real mood without playing an initial shockwave.
+      _prevMoodId = nextId;
+      _prevMoodColor = nextColor;
+      _currMoodId = nextId;
+      _currMoodColor = nextColor;
+      if (widget.touchOrigin != null) {
+        _waveOrigin = Offset(
+          widget.touchOrigin!.dx.clamp(0.0, 1.0),
+          widget.touchOrigin!.dy.clamp(0.0, 1.0),
+        );
+      }
+      if (_shader == null) {
+        _ensureShaderLoaded();
+      }
+    } else if (nextId != _currMoodId || nextColor != _currMoodColor) {
       _prevMoodId = _currMoodId;
       _prevMoodColor = _currMoodColor;
       _currMoodId = nextId;
@@ -179,9 +198,14 @@ class _AmbientGlassBackdropState extends State<AmbientGlassBackdrop>
           widget.touchOrigin!.dy.clamp(0.0, 1.0),
         );
       }
-      _lastFrameUs = _stopwatch.elapsedMicroseconds;
-      _stopAmbientTimer();
-      _transitionCtrl.forward(from: 0.0);
+      if (widget.enableShader && _shader != null) {
+        _lastFrameUs = _stopwatch.elapsedMicroseconds;
+        _stopAmbientTimer();
+        _transitionCtrl.forward(from: 0.0);
+      } else {
+        _prevMoodId = nextId;
+        _prevMoodColor = nextColor;
+      }
     }
 
     _syncAnimationState();
@@ -247,13 +271,13 @@ class _AmbientGlassBackdropState extends State<AmbientGlassBackdrop>
     } catch (_) {}
   }
 
-  // Only HomeScreen (mood == null, id == 0.0) uses the static AuroraPainter.
-  // DiaryMood.neutral (id == 5.0) stays alive smoothly at 20 FPS like all other moods.
   bool get _hasActiveMood => _currMoodId >= 0.5;
 
-  bool get _hasShaderScene => _hasActiveMood || _transitionCtrl.isAnimating;
+  bool get _hasShaderScene =>
+      widget.enableShader && (_hasActiveMood || _transitionCtrl.isAnimating);
 
   bool get _shouldAnimateSteady =>
+      widget.enableShader &&
       _shader != null &&
       _appActive &&
       _tickerEnabled &&
