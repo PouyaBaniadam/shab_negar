@@ -63,7 +63,7 @@ class DailyReminderService {
       );
 
       await _plugin.initialize(
-        initSettings,
+        settings: initSettings,
         onDidReceiveNotificationResponse: (response) {
           if (response.payload == _todayPayload) {
             _handleOpenTodayTap();
@@ -95,11 +95,12 @@ class DailyReminderService {
   void _initLocalTimezone() {
     tz_data.initializeTimeZones();
     final now = DateTime.now();
-    final offsetMs = now.timeZoneOffset.inMilliseconds;
+    // In timezone >= 0.11.0, TimeZone.offset is a Duration (not int ms).
+    final offset = now.timeZoneOffset;
     final abbr = now.timeZoneName;
 
     tz.Location? matched;
-    if (offsetMs == 12600000) {
+    if (offset == const Duration(hours: 3, minutes: 30)) {
       matched = tz.timeZoneDatabase.locations['Asia/Tehran'];
     }
     matched ??= tz.timeZoneDatabase.locations.values
@@ -107,14 +108,14 @@ class DailyReminderService {
         .firstWhere(
           (loc) =>
               loc != null &&
-              loc.currentTimeZone.offset == offsetMs &&
+              loc.currentTimeZone.offset == offset &&
               loc.currentTimeZone.abbreviation == abbr,
           orElse: () => null,
         );
     matched ??= tz.timeZoneDatabase.locations.values
         .cast<tz.Location?>()
         .firstWhere(
-          (loc) => loc != null && loc.currentTimeZone.offset == offsetMs,
+          (loc) => loc != null && loc.currentTimeZone.offset == offset,
           orElse: () => null,
         );
     if (matched != null) {
@@ -206,7 +207,7 @@ class DailyReminderService {
     }
 
     for (int i = 0; i < _rollingDays; i++) {
-      await _plugin.cancel(_baseNotificationId + i);
+      await _plugin.cancel(id: _baseNotificationId + i);
     }
 
     final startOffset = shouldScheduleToday ? 0 : 1;
@@ -220,11 +221,11 @@ class DailyReminderService {
       );
 
       await _plugin.zonedSchedule(
-        _baseNotificationId + offset,
-        l10n.reminderNotificationTitle,
-        l10n.reminderNotificationBody,
-        tz.TZDateTime.from(targetDate, tz.local),
-        details,
+        id: _baseNotificationId + offset,
+        title: l10n.reminderNotificationTitle,
+        body: l10n.reminderNotificationBody,
+        scheduledDate: tz.TZDateTime.from(targetDate, tz.local),
+        notificationDetails: details,
         androidScheduleMode: scheduleMode,
         payload: _todayPayload,
       );
