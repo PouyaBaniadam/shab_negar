@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:video_player/video_player.dart';
 import '../../core/theme/diary_palette.dart';
+import '../../core/utils/desktop_media_helper.dart';
 import '../../core/widgets/liquid_glass_surface.dart';
 import '../../core/widgets/liquid_spring_interaction.dart';
 
@@ -19,10 +20,7 @@ class MediaDialogs {
     required WidgetBuilder builder,
   }) async {
     _hideKeyboard();
-    await showLiquidGlassDialog<void>(
-      context: context,
-      builder: builder,
-    );
+    await showLiquidGlassDialog<void>(context: context, builder: builder);
     _hideKeyboard();
     WidgetsBinding.instance.addPostFrameCallback((_) => _hideKeyboard());
   }
@@ -32,6 +30,7 @@ class MediaDialogs {
     required File file,
     required String title,
   }) {
+    DesktopMediaHelper.ensureInitialized();
     return _showWithoutKeyboard(
       context,
       builder: (_) => Dialog(
@@ -46,6 +45,7 @@ class MediaDialogs {
     required File file,
     required String title,
   }) {
+    DesktopMediaHelper.ensureInitialized();
     return _showWithoutKeyboard(
       context,
       builder: (_) => Dialog(
@@ -185,10 +185,7 @@ class _FullscreenImageViewer extends StatefulWidget {
   final File file;
   final String title;
 
-  const _FullscreenImageViewer({
-    required this.file,
-    required this.title,
-  });
+  const _FullscreenImageViewer({required this.file, required this.title});
 
   @override
   State<_FullscreenImageViewer> createState() => _FullscreenImageViewerState();
@@ -332,13 +329,10 @@ class _AudioPlayerDialogBodyState extends State<_AudioPlayerDialogBody> {
     super.initState();
     final seed = widget.file.existsSync() ? widget.file.lengthSync() : 42;
     final rng = math.Random(seed);
-    _waveformBars = List.generate(
-      _barCount,
-      (i) {
-        final env = 0.55 + 0.45 * math.sin((i / (_barCount - 1)) * math.pi);
-        return (0.22 + rng.nextDouble() * 0.78) * env;
-      },
-    );
+    _waveformBars = List.generate(_barCount, (i) {
+      final env = 0.55 + 0.45 * math.sin((i / (_barCount - 1)) * math.pi);
+      return (0.22 + rng.nextDouble() * 0.78) * env;
+    });
     _sampleFileWaveform();
     _initAudio();
   }
@@ -383,8 +377,10 @@ class _AudioPlayerDialogBodyState extends State<_AudioPlayerDialogBody> {
           setState(() {
             _waveformBars = [
               for (int i = 0; i < rawEnergies.length; i++)
-                (0.20 + ((rawEnergies[i] - minVal) / span) * 0.80)
-                    .clamp(0.18, 1.0),
+                (0.20 + ((rawEnergies[i] - minVal) / span) * 0.80).clamp(
+                  0.18,
+                  1.0,
+                ),
             ];
           });
         }
@@ -476,13 +472,15 @@ class _AudioPlayerDialogBodyState extends State<_AudioPlayerDialogBody> {
                 final pos = posSnap.data ?? Duration.zero;
                 final liveProgress = total.inMilliseconds <= 0
                     ? 0.0
-                    : (pos.inMilliseconds / total.inMilliseconds)
-                        .clamp(0.0, 1.0);
+                    : (pos.inMilliseconds / total.inMilliseconds).clamp(
+                        0.0,
+                        1.0,
+                      );
                 final effectiveProgress = _dragProgress ?? liveProgress;
                 final displayPos = _dragProgress != null
                     ? Duration(
-                        milliseconds:
-                            (total.inMilliseconds * _dragProgress!).round(),
+                        milliseconds: (total.inMilliseconds * _dragProgress!)
+                            .round(),
                       )
                     : pos;
 
@@ -536,7 +534,8 @@ class _AudioPlayerDialogBodyState extends State<_AudioPlayerDialogBody> {
             stream: _player.playerStateStream,
             builder: (context, stateSnap) {
               final state = stateSnap.data;
-              final playing = (state?.playing ?? false) &&
+              final playing =
+                  (state?.playing ?? false) &&
                   state?.processingState != ProcessingState.completed;
               return _ElasticPlayPauseOrb(
                 isPlaying: playing,
@@ -717,10 +716,7 @@ class _WaveformScrubberPainter extends CustomPainter {
         ),
         const Radius.circular(4),
       );
-      canvas.drawRRect(
-        rect,
-        centerX <= scrubX ? activePaint : inactivePaint,
-      );
+      canvas.drawRRect(rect, centerX <= scrubX ? activePaint : inactivePaint);
     }
 
     // Sleek vertical playhead indicator showing exact draggable scrub point.
@@ -868,8 +864,9 @@ class _VideoPlayerDialogBodyState extends State<_VideoPlayerDialogBody> {
               builder: (_, val, __) {
                 final totalMs = val.duration.inMilliseconds;
                 final posMs = val.position.inMilliseconds;
-                final liveProgress =
-                    totalMs <= 0 ? 0.0 : (posMs / totalMs).clamp(0.0, 1.0);
+                final liveProgress = totalMs <= 0
+                    ? 0.0
+                    : (posMs / totalMs).clamp(0.0, 1.0);
                 final effectiveProgress = _dragValue ?? liveProgress;
                 final displayPos = _dragValue != null
                     ? Duration(milliseconds: (totalMs * _dragValue!).round())
@@ -898,11 +895,13 @@ class _VideoPlayerDialogBodyState extends State<_VideoPlayerDialogBody> {
                                     height: 56,
                                     decoration: BoxDecoration(
                                       shape: BoxShape.circle,
-                                      color:
-                                          Colors.black.withValues(alpha: 0.45),
+                                      color: Colors.black.withValues(
+                                        alpha: 0.45,
+                                      ),
                                       border: Border.all(
-                                        color:
-                                            Colors.white.withValues(alpha: 0.4),
+                                        color: Colors.white.withValues(
+                                          alpha: 0.4,
+                                        ),
                                       ),
                                     ),
                                     child: const Icon(
@@ -922,12 +921,14 @@ class _VideoPlayerDialogBodyState extends State<_VideoPlayerDialogBody> {
                                     width: 36,
                                     height: 36,
                                     decoration: BoxDecoration(
-                                      color:
-                                          Colors.black.withValues(alpha: 0.55),
+                                      color: Colors.black.withValues(
+                                        alpha: 0.55,
+                                      ),
                                       shape: BoxShape.circle,
                                       border: Border.all(
-                                        color: Colors.white
-                                            .withValues(alpha: 0.35),
+                                        color: Colors.white.withValues(
+                                          alpha: 0.35,
+                                        ),
                                       ),
                                     ),
                                     child: const Icon(
@@ -1037,10 +1038,7 @@ class _FullscreenVideoPlayer extends StatefulWidget {
   final VideoPlayerController controller;
   final String title;
 
-  const _FullscreenVideoPlayer({
-    required this.controller,
-    required this.title,
-  });
+  const _FullscreenVideoPlayer({required this.controller, required this.title});
 
   @override
   State<_FullscreenVideoPlayer> createState() => _FullscreenVideoPlayerState();
@@ -1075,8 +1073,9 @@ class _FullscreenVideoPlayerState extends State<_FullscreenVideoPlayer> {
         builder: (context, val, _) {
           final totalMs = val.duration.inMilliseconds;
           final posMs = val.position.inMilliseconds;
-          final liveProgress =
-              totalMs <= 0 ? 0.0 : (posMs / totalMs).clamp(0.0, 1.0);
+          final liveProgress = totalMs <= 0
+              ? 0.0
+              : (posMs / totalMs).clamp(0.0, 1.0);
           final effectiveProgress = _dragValue ?? liveProgress;
           final displayPos = _dragValue != null
               ? Duration(milliseconds: (totalMs * _dragValue!).round())
@@ -1214,8 +1213,9 @@ class _FullscreenVideoPlayerState extends State<_FullscreenVideoPlayer> {
                               child: Slider(
                                 value: effectiveProgress,
                                 activeColor: p.accent,
-                                inactiveColor:
-                                    Colors.white.withValues(alpha: 0.28),
+                                inactiveColor: Colors.white.withValues(
+                                  alpha: 0.28,
+                                ),
                                 onChanged: (v) {
                                   setState(() => _dragValue = v);
                                 },

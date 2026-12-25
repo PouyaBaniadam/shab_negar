@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'dart:io' show Platform;
 import 'package:animated_theme_switcher/animated_theme_switcher.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
@@ -6,12 +7,11 @@ import 'package:flutter/services.dart'
     show HardwareKeyboard, KeyDownEvent, KeyEvent, LogicalKeyboardKey;
 import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:flutter_quill/flutter_quill.dart' as quill;
-import 'package:just_audio_media_kit/just_audio_media_kit.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import 'package:video_player_media_kit/video_player_media_kit.dart';
 
 import 'core/theme/app_theme.dart';
+import 'core/utils/desktop_media_helper.dart';
 import 'core/widgets/ambient_glass_backdrop.dart';
 import 'core/widgets/thanos_snap_deletable.dart';
 import 'data/local/database_helper.dart';
@@ -27,7 +27,6 @@ import 'l10n/app_localizations.dart';
 class DiaryBouncingScrollBehavior extends MaterialScrollBehavior {
   const DiaryBouncingScrollBehavior();
 
-  // Enables click-and-drag scrolling with mouse on all vertical & horizontal lists.
   @override
   Set<PointerDeviceKind> get dragDevices => const {
     PointerDeviceKind.touch,
@@ -46,22 +45,17 @@ class DiaryBouncingScrollBehavior extends MaterialScrollBehavior {
 Future<void> main() async {
   final widgetsBinding = WidgetsFlutterBinding.ensureInitialized();
   final isMobile = Platform.isAndroid || Platform.isIOS;
+  final isDesktop = Platform.isWindows || Platform.isLinux || Platform.isMacOS;
+
   if (isMobile) {
     FlutterNativeSplash.preserve(widgetsBinding: widgetsBinding);
   }
 
-  // Enable SQLite FFI + libmpv audio/video backends on Linux & Windows.
+  // Only SQLite FFI is needed before first frame on desktop.
+  // libmpv (just_audio / video_player) is deferred until after the window shows.
   if (Platform.isWindows || Platform.isLinux) {
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
-    JustAudioMediaKit.ensureInitialized(linux: true, windows: true);
-    VideoPlayerMediaKit.ensureInitialized(
-      android: false,
-      iOS: false,
-      macOS: false,
-      windows: true,
-      linux: true,
-    );
   }
 
   final prefsService = AppPreferencesService();
@@ -73,16 +67,22 @@ Future<void> main() async {
   final backupService = BackupService(dbHelper);
   final reminderService = DailyReminderService(repository, prefsService);
 
-  await Future.wait<void>([
-    LiquidGlassWidgets.initialize().catchError((_) {}),
-    AmbientGlassBackdrop.preload().catchError((_) {}),
-    SiriVoiceRecorderSheet.preload().catchError((_) {}),
-    ThanosSnapDeletable.preload().catchError((_) {}),
-    dbHelper.database.then((_) {}).catchError((_) {}),
-    reminderService.initialize().catchError((_) {}),
-  ]);
-
-  if (isMobile) {
+  if (isDesktop) {
+    // Keep desktop startup ultra-fast: only initialize essentials before showing window.
+    await Future.wait<void>([
+      LiquidGlassWidgets.initialize().catchError((_) {}),
+      dbHelper.database.then((_) {}).catchError((_) {}),
+      reminderService.initialize().catchError((_) {}),
+    ]);
+  } else {
+    await Future.wait<void>([
+      LiquidGlassWidgets.initialize().catchError((_) {}),
+      AmbientGlassBackdrop.preload().catchError((_) {}),
+      SiriVoiceRecorderSheet.preload().catchError((_) {}),
+      ThanosSnapDeletable.preload().catchError((_) {}),
+      dbHelper.database.then((_) {}).catchError((_) {}),
+      reminderService.initialize().catchError((_) {}),
+    ]);
     FlutterNativeSplash.remove();
   }
 
@@ -98,6 +98,19 @@ Future<void> main() async {
       ),
     ),
   );
+
+  // Warm up shaders & libmpv silently after the first frame is already visible.
+  if (isDesktop) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(AmbientGlassBackdrop.preload().catchError((_) {}));
+      unawaited(ThanosSnapDeletable.preload().catchError((_) {}));
+      unawaited(
+        Future<void>.delayed(const Duration(milliseconds: 1200), () {
+          DesktopMediaHelper.ensureInitialized();
+        }),
+      );
+    });
+  }
 }
 
 class LocalDiaryApp extends StatefulWidget {
@@ -140,8 +153,6 @@ class _LocalDiaryAppState extends State<LocalDiaryApp>
     super.dispose();
   }
 
-  // Global Escape handler: closes the topmost dialog/sheet/fullscreen viewer/page
-  // while respecting PopScope (e.g., auto-saving DiaryDetailScreen & locking recorder).
   bool _handleHardwareKey(KeyEvent event) {
     if (event is! KeyDownEvent ||
         event.logicalKey != LogicalKeyboardKey.escape) {
