@@ -9,8 +9,6 @@ import '../../domain/repositories/i_diary_repository.dart';
 import '../../l10n/app_localizations.dart';
 import 'app_preferences_service.dart';
 
-/// Schedules a 22:00 (10 PM) rolling daily reminder that automatically skips
-/// today whenever an entry has already been written for today.
 class DailyReminderService {
   static const int _baseNotificationId = 2200;
   static const int _rollingDays = 14;
@@ -31,6 +29,9 @@ class DailyReminderService {
 
   DailyReminderService(this._repository, this._prefsService);
 
+  static bool get _isSupportedPlatform =>
+      Platform.isAndroid || Platform.isIOS || Platform.isMacOS;
+
   void attachOpenTodayHandler(VoidCallback handler) {
     _onOpenTodayCallback = handler;
     if (_pendingOpenToday) {
@@ -44,7 +45,7 @@ class DailyReminderService {
   }
 
   Future<void> initialize() async {
-    if (_initialized) return;
+    if (_initialized || !_isSupportedPlatform) return;
 
     try {
       _initLocalTimezone();
@@ -79,9 +80,7 @@ class DailyReminderService {
       await _requestPermissions();
       _initialized = true;
       await syncDailyReminder();
-    } catch (_) {
-      // Never block app startup if notifications are unavailable on a platform.
-    }
+    } catch (_) {}
   }
 
   void _handleOpenTodayTap() {
@@ -101,22 +100,23 @@ class DailyReminderService {
 
     tz.Location? matched;
     if (offsetMs == 12600000) {
-      // Iran Standard Time (+03:30)
       matched = tz.timeZoneDatabase.locations['Asia/Tehran'];
     }
-    matched ??=
-        tz.timeZoneDatabase.locations.values.cast<tz.Location?>().firstWhere(
-              (loc) =>
-                  loc != null &&
-                  loc.currentTimeZone.offset == offsetMs &&
-                  loc.currentTimeZone.abbreviation == abbr,
-              orElse: () => null,
-            );
-    matched ??=
-        tz.timeZoneDatabase.locations.values.cast<tz.Location?>().firstWhere(
-              (loc) => loc != null && loc.currentTimeZone.offset == offsetMs,
-              orElse: () => null,
-            );
+    matched ??= tz.timeZoneDatabase.locations.values
+        .cast<tz.Location?>()
+        .firstWhere(
+          (loc) =>
+              loc != null &&
+              loc.currentTimeZone.offset == offsetMs &&
+              loc.currentTimeZone.abbreviation == abbr,
+          orElse: () => null,
+        );
+    matched ??= tz.timeZoneDatabase.locations.values
+        .cast<tz.Location?>()
+        .firstWhere(
+          (loc) => loc != null && loc.currentTimeZone.offset == offsetMs,
+          orElse: () => null,
+        );
     if (matched != null) {
       tz.setLocalLocation(matched);
     }
@@ -124,22 +124,28 @@ class DailyReminderService {
 
   Future<void> _requestPermissions() async {
     if (Platform.isAndroid) {
-      final android = _plugin.resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin>();
+      final android = _plugin
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >();
       await android?.requestNotificationsPermission();
     } else if (Platform.isIOS) {
-      final ios = _plugin.resolvePlatformSpecificImplementation<
-          IOSFlutterLocalNotificationsPlugin>();
+      final ios = _plugin
+          .resolvePlatformSpecificImplementation<
+            IOSFlutterLocalNotificationsPlugin
+          >();
       await ios?.requestPermissions(alert: true, badge: true, sound: true);
     } else if (Platform.isMacOS) {
-      final mac = _plugin.resolvePlatformSpecificImplementation<
-          MacOSFlutterLocalNotificationsPlugin>();
+      final mac = _plugin
+          .resolvePlatformSpecificImplementation<
+            MacOSFlutterLocalNotificationsPlugin
+          >();
       await mac?.requestPermissions(alert: true, badge: true, sound: true);
     }
   }
 
-  /// Re-evaluates today's entry and updates the 14-day 22:00 reminder schedule.
   Future<void> syncDailyReminder() {
+    if (!_isSupportedPlatform) return Future.value();
     final prev = _syncQueue ?? Future.value();
     final next = prev.then((_) => _performSync()).catchError((_) {});
     _syncQueue = next;
@@ -189,15 +195,16 @@ class DailyReminderService {
     AndroidScheduleMode scheduleMode =
         AndroidScheduleMode.inexactAllowWhileIdle;
     if (Platform.isAndroid) {
-      final android = _plugin.resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin>();
+      final android = _plugin
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >();
       final canExact = await android?.canScheduleExactNotifications() ?? false;
       if (canExact) {
         scheduleMode = AndroidScheduleMode.exactAllowWhileIdle;
       }
     }
 
-    // Cancel all rolling slots first so stale or completed-today alarms never fire.
     for (int i = 0; i < _rollingDays; i++) {
       await _plugin.cancel(_baseNotificationId + i);
     }

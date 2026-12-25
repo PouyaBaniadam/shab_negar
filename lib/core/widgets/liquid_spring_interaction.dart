@@ -2,6 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 
+class _MotionNotifier extends ChangeNotifier {
+  void notify() => notifyListeners();
+}
+
+/// Physics-driven elastic touch wrapper with lazy controller allocation
+/// AND stable widget tree structure so nested buttons (delete icon, tags)
+/// never unmount mid-click on the first tap.
 class LiquidSpringInteraction extends StatefulWidget {
   final Widget child;
   final VoidCallback? onTap;
@@ -49,30 +56,35 @@ class _LiquidSpringInteractionState extends State<LiquidSpringInteraction>
     damping: 14.0,
   );
 
+  final _MotionNotifier _motion = _MotionNotifier();
   AnimationController? _pressCtrl;
   AnimationController? _dragXCtrl;
   AnimationController? _dragYCtrl;
-  Listenable? _combinedMotion;
 
   int? _activePointer;
   Offset _downGlobalPos = Offset.zero;
   Alignment _touchAlignment = Alignment.center;
   bool _isTracking = false;
 
-  bool _ensureControllers() {
-    if (_combinedMotion != null) return false;
-    _pressCtrl = AnimationController.unbounded(vsync: this, value: 0.0);
-    _dragXCtrl = AnimationController.unbounded(vsync: this, value: 0.0);
-    _dragYCtrl = AnimationController.unbounded(vsync: this, value: 0.0);
-    _combinedMotion = Listenable.merge([_pressCtrl!, _dragXCtrl!, _dragYCtrl!]);
-    return true;
+  void _ensureControllers() {
+    if (_pressCtrl != null) return;
+    _pressCtrl = AnimationController.unbounded(vsync: this, value: 0.0)
+      ..addListener(_motion.notify);
+    _dragXCtrl = AnimationController.unbounded(vsync: this, value: 0.0)
+      ..addListener(_motion.notify);
+    _dragYCtrl = AnimationController.unbounded(vsync: this, value: 0.0)
+      ..addListener(_motion.notify);
   }
 
   @override
   void dispose() {
+    _pressCtrl?.removeListener(_motion.notify);
+    _dragXCtrl?.removeListener(_motion.notify);
+    _dragYCtrl?.removeListener(_motion.notify);
     _pressCtrl?.dispose();
     _dragXCtrl?.dispose();
     _dragYCtrl?.dispose();
+    _motion.dispose();
     super.dispose();
   }
 
@@ -92,15 +104,12 @@ class _LiquidSpringInteractionState extends State<LiquidSpringInteraction>
   void _onPointerDown(PointerDownEvent event) {
     if (widget.onTap == null) return;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final createdNow = _ensureControllers();
+    // Zero setState() here: keeps nested GestureDetectors alive on first click!
+    _ensureControllers();
     _activePointer = event.pointer;
     _downGlobalPos = event.position;
     _isTracking = true;
     _updateTouchAlignment(event.localPosition);
-
-    if (createdNow && mounted) {
-      setState(() {});
-    }
 
     if (reduceMotion) {
       _pressCtrl!.value = 1.0;
@@ -181,26 +190,11 @@ class _LiquidSpringInteractionState extends State<LiquidSpringInteraction>
   Widget build(BuildContext context) {
     if (widget.onTap == null) return widget.child;
 
-    final motion = _combinedMotion;
-    if (motion == null) {
-      return Listener(
-        behavior: HitTestBehavior.translucent,
-        onPointerDown: _onPointerDown,
-        onPointerMove: _onPointerMove,
-        onPointerUp: (_) => _release(),
-        onPointerCancel: (_) => _release(),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: _handleTap,
-          child: widget.child,
-        ),
-      );
-    }
-
     final isLight = Theme.of(context).brightness == Brightness.light;
     final effectiveDelta =
         widget.scaleDelta ?? (widget.inflateOnPress ? 0.048 : -0.020);
 
+    // Always keeps AnimatedBuilder in place so child identity never changes.
     return Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: _onPointerDown,
@@ -211,16 +205,24 @@ class _LiquidSpringInteractionState extends State<LiquidSpringInteraction>
         behavior: HitTestBehavior.opaque,
         onTap: _handleTap,
         child: AnimatedBuilder(
-          animation: motion,
+          animation: _motion,
           child: widget.child,
           builder: (context, child) {
-            final p = _pressCtrl!.value;
+            final pressCtrl = _pressCtrl;
+            if (pressCtrl == null) return child!;
+
+            final p = pressCtrl.value;
             final dx = _dragXCtrl!.value;
             final dy = _dragYCtrl!.value;
+            if (p.abs() < 0.0005 && dx.abs() < 0.01 && dy.abs() < 0.01) {
+              return child!;
+            }
 
             final baseScale = 1.0 + p * effectiveDelta;
-            final axisDiff =
-                ((dx.abs() - dy.abs()) * 0.0055).clamp(-0.036, 0.036);
+            final axisDiff = ((dx.abs() - dy.abs()) * 0.0055).clamp(
+              -0.036,
+              0.036,
+            );
             final scaleX = (baseScale + axisDiff).clamp(0.90, 1.12);
             final scaleY = (baseScale - axisDiff * 0.55).clamp(0.90, 1.12);
             final gleamIntensity = p.clamp(0.0, 1.0);
@@ -257,11 +259,13 @@ class _LiquidSpringInteractionState extends State<LiquidSpringInteraction>
                                   radius: 1.15,
                                   colors: [
                                     Colors.white.withValues(
-                                      alpha: gleamIntensity *
+                                      alpha:
+                                          gleamIntensity *
                                           (isLight ? 0.36 : 0.24),
                                     ),
                                     Colors.white.withValues(
-                                      alpha: gleamIntensity *
+                                      alpha:
+                                          gleamIntensity *
                                           (isLight ? 0.10 : 0.06),
                                     ),
                                     Colors.transparent,

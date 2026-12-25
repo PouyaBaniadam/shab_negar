@@ -5,8 +5,6 @@ import 'package:flutter/material.dart';
 import '../../domain/models/mood.dart';
 import '../theme/diary_palette.dart';
 
-/// Lightweight notifier driving CustomPainter repaints directly in the paint
-/// phase without triggering any Flutter widget tree `setState` rebuilds.
 class _ShaderClock extends ChangeNotifier {
   double elapsedSeconds = 0.0;
 
@@ -21,9 +19,9 @@ class _ShaderClock extends ChangeNotifier {
 }
 
 /// Mood-driven GPU fragment shader backdrop with:
-/// - 0 FPS cached static frame on Neutral / Focus Mode / Keyboard open
+/// - Smooth continuous 20 FPS ambient motion for all moods (including Neutral)
 /// - Full 60/120Hz radial liquid shockwave transition
-/// - Low-power 20 FPS steady ambient timer (no idle 120Hz Ticker wakeups)
+/// - Automatic pause on Focus Mode / Keyboard open / Background / Reduce Motion
 /// - Zero-shader static aurora mesh on HomeScreen (no mood selected)
 class AmbientGlassBackdrop extends StatefulWidget {
   final DiaryMood? mood;
@@ -80,11 +78,12 @@ class _AmbientGlassBackdropState extends State<AmbientGlassBackdrop>
 
   static Future<ui.FragmentProgram> _loadProgram() {
     return _loadingFuture ??=
-        ui.FragmentProgram.fromAsset('shaders/mood_atmosphere.frag')
-            .then((program) {
-      _cachedProgram = program;
-      return program;
-    });
+        ui.FragmentProgram.fromAsset('shaders/mood_atmosphere.frag').then((
+          program,
+        ) {
+          _cachedProgram = program;
+          return program;
+        });
   }
 
   ui.FragmentShader? _shader;
@@ -121,13 +120,14 @@ class _AmbientGlassBackdropState extends State<AmbientGlassBackdrop>
       _waveOrigin = widget.touchOrigin!;
     }
 
-    _transitionCtrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 820),
-      value: 1.0,
-    )
-      ..addListener(_onTransitionTick)
-      ..addStatusListener((_) => _syncAnimationState());
+    _transitionCtrl =
+        AnimationController(
+            vsync: this,
+            duration: const Duration(milliseconds: 820),
+            value: 1.0,
+          )
+          ..addListener(_onTransitionTick)
+          ..addStatusListener((_) => _syncAnimationState());
 
     _painterRepaint = Listenable.merge([_clock, _transitionCtrl]);
     _ensureShaderLoaded();
@@ -247,17 +247,18 @@ class _AmbientGlassBackdropState extends State<AmbientGlassBackdrop>
     } catch (_) {}
   }
 
-  bool get _hasShaderScene => _currMoodId > 0.5 || _transitionCtrl.isAnimating;
+  // Only HomeScreen (mood == null, id == 0.0) uses the static AuroraPainter.
+  // DiaryMood.neutral (id == 5.0) stays alive smoothly at 20 FPS like all other moods.
+  bool get _hasActiveMood => _currMoodId >= 0.5;
 
-  bool get _isNeutralOrNone =>
-      _currMoodId < 0.5 || (_currMoodId - 5.0).abs() < 0.1;
+  bool get _hasShaderScene => _hasActiveMood || _transitionCtrl.isAnimating;
 
   bool get _shouldAnimateSteady =>
       _shader != null &&
       _appActive &&
       _tickerEnabled &&
       !_reduceMotion &&
-      !_isNeutralOrNone &&
+      _hasActiveMood &&
       !widget.isFocusMode &&
       !_keyboardOpen &&
       !_transitionCtrl.isAnimating;
@@ -266,7 +267,6 @@ class _AmbientGlassBackdropState extends State<AmbientGlassBackdrop>
     final nowUs = _stopwatch.elapsedMicroseconds;
     final dt = ((nowUs - _lastFrameUs) / 1000000.0).clamp(0.0, 0.05);
     _lastFrameUs = nowUs;
-    // Silent advance: _transitionCtrl itself already notifies _painterRepaint.
     _clock.advanceSilent(dt);
   }
 

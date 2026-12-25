@@ -4,8 +4,6 @@ import '../theme/diary_palette.dart';
 import '../theme/glass_theme.dart';
 import 'liquid_spring_interaction.dart';
 
-/// Internal marker informing descendant surfaces about an enclosing
-/// `AdaptiveLiquidGlassLayer` so sibling controls share one render pass.
 class _GlassScopeMarker extends InheritedWidget {
   final GlassQuality quality;
   final GlassVariant variant;
@@ -25,9 +23,6 @@ class _GlassScopeMarker extends InheritedWidget {
       oldWidget.quality != quality || oldWidget.variant != variant;
 }
 
-/// Shared floating glass scope wiring `GlassBackdropGroup` (optional) and a
-/// single `AdaptiveLiquidGlassLayer` so headers, toolbars, and docks share 1 pass.
-/// Pass `useBackdropGroup: false` when enclosed in `GlassBackdropGroup.hoisted`.
 class LiquidGlassScope extends StatelessWidget {
   final Widget child;
   final GlassVariant variant;
@@ -58,10 +53,7 @@ class LiquidGlassScope extends StatelessWidget {
               settings: settings,
               child: child,
             )
-          : AdaptiveLiquidGlassLayer(
-              quality: quality,
-              child: child,
-            ),
+          : AdaptiveLiquidGlassLayer(quality: quality, child: child),
     );
 
     if (!useBackdropGroup) return layered;
@@ -69,9 +61,6 @@ class LiquidGlassScope extends StatelessWidget {
   }
 }
 
-/// Unifies related controls inside a single refractive iOS 27 liquid capsule.
-/// Keep `useBackdropGroup: true` (default) when inside a `LiquidGlassScope`
-/// so it shares the enclosing layer instead of switching into modal mode.
 class LiquidGlassPillGroup extends StatelessWidget {
   final Widget child;
   final double blend;
@@ -103,10 +92,6 @@ class LiquidGlassPillGroup extends StatelessWidget {
   }
 }
 
-/// Reusable Liquid Glass surface engineered for 120Hz frame budgets:
-/// - Default (`chrome`): Lightweight single-pass refractive glass sharing parent scope.
-/// - `.card` / `.hero`: Zero-shader frosted specular surfaces for cards, calendar, and chips.
-/// - `.grouped`: Vibrancy pill controls seated inside a shared glass platter.
 class LiquidGlassSurface extends StatelessWidget {
   final Widget child;
   final double borderRadius;
@@ -120,11 +105,7 @@ class LiquidGlassSurface extends StatelessWidget {
   final VoidCallback? onTap;
   final bool stretchOnTouch;
   final bool inflateOnTouch;
-
-  /// Avoids nested shader passes when placed inside another glass platter.
   final bool isNested;
-
-  /// False for overlapping modal dialogs/sheets so they opt out of parent backdrop groups.
   final bool useBackdropGroup;
 
   const LiquidGlassSurface({
@@ -145,7 +126,6 @@ class LiquidGlassSurface extends StatelessWidget {
     this.useBackdropGroup = true,
   });
 
-  /// Vibrancy control seated inside a `LiquidGlassPillGroup` platter.
   const LiquidGlassSurface.grouped({
     super.key,
     required this.child,
@@ -159,11 +139,10 @@ class LiquidGlassSurface extends StatelessWidget {
     this.onTap,
     this.stretchOnTouch = true,
     this.inflateOnTouch = true,
-  })  : tier = GlassSurfaceTier.chrome,
-        isNested = true,
-        useBackdropGroup = true;
+  }) : tier = GlassSurfaceTier.chrome,
+       isNested = true,
+       useBackdropGroup = true;
 
-  /// High-clarity translucent frosted platter for dense scrolling lists & editors.
   const LiquidGlassSurface.card({
     super.key,
     required this.child,
@@ -174,14 +153,13 @@ class LiquidGlassSurface extends StatelessWidget {
     this.tintOverride,
     this.onTap,
     this.stretchOnTouch = false,
-  })  : variant = GlassVariant.regular,
-        quality = GlassQuality.standard,
-        tier = GlassSurfaceTier.card,
-        inflateOnTouch = false,
-        isNested = false,
-        useBackdropGroup = true;
+  }) : variant = GlassVariant.regular,
+       quality = GlassQuality.standard,
+       tier = GlassSurfaceTier.card,
+       inflateOnTouch = false,
+       isNested = false,
+       useBackdropGroup = true;
 
-  /// Zero-shader frosted specular surface for focal cards & chips (Calendar, tags).
   const LiquidGlassSurface.hero({
     super.key,
     required this.child,
@@ -192,12 +170,12 @@ class LiquidGlassSurface extends StatelessWidget {
     this.tintOverride,
     this.onTap,
     this.stretchOnTouch = false,
-  })  : variant = GlassVariant.regular,
-        quality = GlassQuality.standard,
-        tier = GlassSurfaceTier.hero,
-        inflateOnTouch = false,
-        isNested = false,
-        useBackdropGroup = true;
+  }) : variant = GlassVariant.regular,
+       quality = GlassQuality.standard,
+       tier = GlassSurfaceTier.hero,
+       inflateOnTouch = false,
+       isNested = false,
+       useBackdropGroup = true;
 
   @override
   Widget build(BuildContext context) {
@@ -205,8 +183,9 @@ class LiquidGlassSurface extends StatelessWidget {
     final effectiveRadius = isCircular ? 999.0 : borderRadius;
     final radius = BorderRadius.circular(effectiveRadius);
 
-    Widget content =
-        padding != null ? Padding(padding: padding!, child: child) : child;
+    Widget content = padding != null
+        ? Padding(padding: padding!, child: child)
+        : child;
 
     Widget surface;
     if (isNested) {
@@ -249,15 +228,14 @@ class LiquidGlassSurface extends StatelessWidget {
     final bgColor = baseTint != null
         ? baseTint.withValues(alpha: p.isLight ? 0.22 : 0.28)
         : (p.isLight
-            ? Colors.white.withValues(alpha: 0.34)
-            : Colors.white.withValues(alpha: 0.11));
+              ? Colors.white.withValues(alpha: 0.34)
+              : Colors.white.withValues(alpha: 0.11));
     final borderColor = baseTint != null
         ? baseTint.withValues(alpha: p.isLight ? 0.48 : 0.55)
         : (p.isLight
-            ? Colors.white.withValues(alpha: 0.72)
-            : Colors.white.withValues(alpha: 0.22));
+              ? Colors.white.withValues(alpha: 0.72)
+              : Colors.white.withValues(alpha: 0.22));
 
-    // No redundant ClipRRect around a rounded DecoratedBox.
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: radius,
@@ -298,8 +276,8 @@ class LiquidGlassSurface extends StatelessWidget {
             baseSurface,
           )
         : (p.isLight
-            ? Colors.white.withValues(alpha: 0.64)
-            : const Color(0xFF101625).withValues(alpha: 0.64));
+              ? Colors.white.withValues(alpha: 0.64)
+              : const Color(0xFF101625).withValues(alpha: 0.64));
 
     final rimColor = tintOverride != null
         ? Color.lerp(
@@ -308,10 +286,9 @@ class LiquidGlassSurface extends StatelessWidget {
             0.35,
           )!
         : (p.isLight
-            ? Colors.white.withValues(alpha: 0.85)
-            : Colors.white.withValues(alpha: 0.17));
+              ? Colors.white.withValues(alpha: 0.85)
+              : Colors.white.withValues(alpha: 0.17));
 
-    // Single DecoratedBox (no redundant ClipRRect) with lighter shadow blur.
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: radius,
@@ -342,8 +319,6 @@ class LiquidGlassSurface extends StatelessWidget {
   ) {
     final scope = _GlassScopeMarker.maybeOf(context);
     final isModal = !useBackdropGroup;
-
-    // Share the parent AdaptiveLiquidGlassLayer whenever inside a scope!
     final needsOwnLayer = isModal || scope == null;
 
     final shape = isCircular
@@ -430,7 +405,6 @@ class LiquidGlassSurface extends StatelessWidget {
   }
 }
 
-/// Reusable circular Liquid Glass icon button with elastic spring feedback.
 class LiquidGlassIconButton extends StatelessWidget {
   final IconData icon;
   final VoidCallback onTap;
@@ -492,8 +466,6 @@ class LiquidGlassIconButton extends StatelessWidget {
   }
 }
 
-/// Presents a fast, zero-hitch Liquid Glass bottom sheet using Flutter's
-/// `showModalBottomSheet` wrapped in `LiquidGlassSurface`.
 Future<T?> showLiquidGlassModalSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
@@ -505,6 +477,7 @@ Future<T?> showLiquidGlassModalSheet<T>({
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
     useSafeArea: false,
+    constraints: const BoxConstraints(maxWidth: 560),
     builder: (ctx) {
       final p = ctx.palette;
       return Padding(
@@ -539,7 +512,6 @@ Future<T?> showLiquidGlassModalSheet<T>({
   );
 }
 
-/// Presents a centered Liquid Glass dialog with an elastic iOS-style spring pop.
 Future<T?> showLiquidGlassDialog<T>({
   required BuildContext context,
   required WidgetBuilder builder,

@@ -63,7 +63,7 @@ import 'app_localizations_fa.dart';
 /// property.
 abstract class AppLocalizations {
   AppLocalizations(String locale)
-      : localeName = intl.Intl.canonicalizedLocale(locale.toString());
+    : localeName = intl.Intl.canonicalizedLocale(locale.toString());
 
   final String localeName;
 
@@ -86,16 +86,16 @@ abstract class AppLocalizations {
   /// of delegates is preferred or required.
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
-    delegate,
-    GlobalMaterialLocalizations.delegate,
-    GlobalCupertinoLocalizations.delegate,
-    GlobalWidgetsLocalizations.delegate,
-  ];
+        delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+      ];
 
   /// A list of this localizations delegate's supported locales.
   static const List<Locale> supportedLocales = <Locale>[
     Locale('en'),
-    Locale('fa')
+    Locale('fa'),
   ];
 
   /// No description provided for @appTitle.
@@ -745,6 +745,108 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Invalid file. Please choose a .shabnegar backup file.'**
   String get backupInvalidFile;
+
+  /// No description provided for @downloadsOtherPlatformsTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Other platforms'**
+  String get downloadsOtherPlatformsTooltip;
+
+  /// No description provided for @downloadsSheetTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Get ShabNegar Elsewhere'**
+  String get downloadsSheetTitle;
+
+  /// No description provided for @downloadsSheetSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Official builds via GitHub Releases'**
+  String get downloadsSheetSubtitle;
+
+  /// No description provided for @downloadsAndroidSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct installer'**
+  String get downloadsAndroidSubtitle;
+
+  /// No description provided for @downloadsLinuxSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Ubuntu / Debian installer'**
+  String get downloadsLinuxSubtitle;
+
+  /// No description provided for @downloadsWindowsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Windows installer'**
+  String get downloadsWindowsSubtitle;
+
+  /// No description provided for @downloadsCurrentDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Current'**
+  String get downloadsCurrentDevice;
+
+  /// No description provided for @downloadsCopyLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy link'**
+  String get downloadsCopyLink;
+
+  /// No description provided for @downloadsLinkCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Download link copied'**
+  String get downloadsLinkCopied;
+
+  /// No description provided for @searchEntriesHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search entries...'**
+  String get searchEntriesHint;
+
+  /// No description provided for @searchNoResults.
+  ///
+  /// In en, this message translates to:
+  /// **'No entries match your search'**
+  String get searchNoResults;
+
+  /// No description provided for @todayCardOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Today'**
+  String get todayCardOpen;
+
+  /// No description provided for @todayCardWrite.
+  ///
+  /// In en, this message translates to:
+  /// **'Write Today'**
+  String get todayCardWrite;
+
+  /// No description provided for @monthlyMoodTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'This Month'**
+  String get monthlyMoodTitle;
+
+  /// No description provided for @monthlyMoodEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No entries logged in this month yet.'**
+  String get monthlyMoodEmpty;
+
+  /// No description provided for @tagsExploreAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Explore'**
+  String get tagsExploreAll;
+
+  /// No description provided for @downloadsGithubRepo.
+  ///
+  /// In en, this message translates to:
+  /// **'Source Code'**
+  String get downloadsGithubRepo;
 }
 
 class _AppLocalizationsDelegate
@@ -774,8 +876,9 @@ AppLocalizations lookupAppLocalizations(Locale locale) {
   }
 
   throw FlutterError(
-      'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
-      'an issue with the localizations generation tool. Please file an issue '
-      'on GitHub with a reproducible sample app and the gen-l10n configuration '
-      'that was used.');
+    'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
+    'an issue with the localizations generation tool. Please file an issue '
+    'on GitHub with a reproducible sample app and the gen-l10n configuration '
+    'that was used.',
+  );
 }

@@ -1,15 +1,19 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 import 'package:animated_theme_switcher/animated_theme_switcher.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart'
     hide LiquidGlassScope;
 import 'package:shamsi_date/shamsi_date.dart';
+import 'package:thanos_snap_effect/thanos_snap_effect.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/diary_palette.dart';
 import '../../core/theme/glass_theme.dart';
 import '../../core/utils/jalali_calendar_helper.dart';
 import '../../core/widgets/ambient_glass_backdrop.dart';
+import '../../core/widgets/diary_glass_toast.dart';
+import '../../core/widgets/diary_silky_scroll.dart';
 import '../../core/widgets/ios_wheel_date_picker_sheet.dart';
 import '../../core/widgets/liquid_glass_surface.dart';
 import '../../core/widgets/liquid_scroll_edge_fade.dart';
@@ -27,6 +31,7 @@ import '../diary/diary_detail_screen.dart';
 import '../markdown/diary_media_syntax.dart';
 import 'widgets/backup_options_sheet.dart';
 import 'widgets/jalali_calendar_card.dart';
+import 'widgets/platform_downloads_sheet.dart';
 import 'widgets/tag_explorer_sheet.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -52,14 +57,21 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  static const int _recentLimit = 20;
+  static const int _recentLimit = 60;
+
+  static const SnappableParticleSize _desktopCardParticleSize =
+      SnappableParticleSize.absoluteDp(width: 2, height: 2);
+  static const SnappableParticleSize _mobileCardParticleSize =
+      SnappableParticleSize.squareFromRelativeWidth(0.0045);
 
   final Map<String, ThanosSnapController> _snapControllers = {};
+  final TextEditingController _searchCtrl = TextEditingController();
   DateTime _focusedDate = DateTime.now();
   Map<String, DiaryMood?> _monthIndicators = {};
   List<DiaryEntry> _recentEntries = [];
   List<String> _allTags = [];
   String? _activeTagFilter;
+  String _searchQuery = '';
   bool? _lastIsPersian;
   bool _isExportingBackup = false;
   bool _isImportingBackup = false;
@@ -67,6 +79,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    _searchCtrl.addListener(_onSearchChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       widget.reminderService.attachOpenTodayHandler(() {
         if (mounted) _openDay(DiaryDateKey.todayKey());
@@ -76,6 +89,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    _searchCtrl.removeListener(_onSearchChanged);
+    _searchCtrl.dispose();
     widget.reminderService.detachOpenTodayHandler();
     _snapControllers.clear();
     super.dispose();
@@ -91,6 +106,27 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  static String _normalizeSearch(String raw) {
+    return raw.trim().replaceAll('ي', 'ی').replaceAll('ك', 'ک').toLowerCase();
+  }
+
+  void _onSearchChanged() {
+    final next = _normalizeSearch(_searchCtrl.text);
+    if (next == _searchQuery || !mounted) return;
+    setState(() => _searchQuery = next);
+  }
+
+  List<DiaryEntry> get _visibleEntries {
+    if (_searchQuery.isEmpty) return _recentEntries;
+    return _recentEntries.where((entry) {
+      if (_normalizeSearch(entry.title).contains(_searchQuery)) return true;
+      if (_normalizeSearch(entry.markdownContent).contains(_searchQuery)) {
+        return true;
+      }
+      return entry.tags.any((t) => _normalizeSearch(t).contains(_searchQuery));
+    }).toList();
+  }
+
   Future<void> _refresh({bool? isPersianOverride}) async {
     final isPersian = isPersianOverride ?? (_lastIsPersian ?? true);
 
@@ -101,8 +137,11 @@ class _HomeScreenState extends State<HomeScreen> {
       start = DiaryDateKey.fromJalali(Jalali(j.year, j.month, 1));
       end = DiaryDateKey.fromJalali(Jalali(j.year, j.month, j.monthLength));
     } else {
-      final lastDay =
-          DateTime(_focusedDate.year, _focusedDate.month + 1, 0).day;
+      final lastDay = DateTime(
+        _focusedDate.year,
+        _focusedDate.month + 1,
+        0,
+      ).day;
       start = DiaryDateKey.fromDateTime(
         DateTime(_focusedDate.year, _focusedDate.month, 1),
       );
@@ -111,8 +150,10 @@ class _HomeScreenState extends State<HomeScreen> {
       );
     }
 
-    final indicators =
-        await widget.repository.getMonthEntryIndicators(start, end);
+    final indicators = await widget.repository.getMonthEntryIndicators(
+      start,
+      end,
+    );
     final allTags = await widget.repository.getAllTags();
 
     if (_activeTagFilter != null && !allTags.contains(_activeTagFilter)) {
@@ -172,8 +213,11 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!mounted) return;
 
       if (stats.totalEntries == 0) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(context.l10n.backupNothingToExport)),
+        DiaryGlassToast.show(
+          context,
+          message: context.l10n.backupNothingToExport,
+          tone: DiaryToastTone.info,
+          icon: Icons.info_outline_rounded,
         );
         return;
       }
@@ -183,14 +227,19 @@ class _HomeScreenState extends State<HomeScreen> {
         final msg = result.savedDirectlyToFolder && result.savedPath != null
             ? context.l10n.backupSavedToFolder(result.savedPath!)
             : context.l10n.backupSuccess;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(msg)),
+        DiaryGlassToast.show(
+          context,
+          message: msg,
+          tone: DiaryToastTone.success,
+          icon: Icons.cloud_done_rounded,
         );
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(context.l10n.backupError)),
+        DiaryGlassToast.show(
+          context,
+          message: context.l10n.backupError,
+          tone: DiaryToastTone.error,
         );
       }
     } finally {
@@ -226,20 +275,27 @@ class _HomeScreenState extends State<HomeScreen> {
         await _refresh();
         await widget.reminderService.syncDailyReminder();
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(context.l10n.backupImportSuccess)),
+        DiaryGlassToast.show(
+          context,
+          message: context.l10n.backupImportSuccess,
+          tone: DiaryToastTone.success,
+          icon: Icons.check_circle_rounded,
         );
       }
     } on InvalidBackupFileException {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(context.l10n.backupInvalidFile)),
+        DiaryGlassToast.show(
+          context,
+          message: context.l10n.backupInvalidFile,
+          tone: DiaryToastTone.warning,
         );
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(context.l10n.backupError)),
+        DiaryGlassToast.show(
+          context,
+          message: context.l10n.backupError,
+          tone: DiaryToastTone.error,
         );
       }
     } finally {
@@ -273,56 +329,59 @@ class _HomeScreenState extends State<HomeScreen> {
       context: context,
       builder: (ctx) => Dialog(
         backgroundColor: Colors.transparent,
-        child: LiquidGlassSurface(
-          borderRadius: 26,
-          useBackdropGroup: false,
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Icon(CupertinoIcons.trash, color: p.danger, size: 22),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      l.deleteDayTitle,
-                      style: TextStyle(
-                        color: p.ink,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: LiquidGlassSurface(
+            borderRadius: 26,
+            useBackdropGroup: false,
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Icon(CupertinoIcons.trash, color: p.danger, size: 22),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        l.deleteDayTitle,
+                        style: TextStyle(
+                          color: p.ink,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Text(
-                l.deleteDayMessage,
-                style: TextStyle(
-                  color: p.inkMuted,
-                  fontSize: 13.5,
-                  height: 1.55,
+                  ],
                 ),
-              ),
-              const SizedBox(height: 18),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  TextButton(
-                    onPressed: () => Navigator.of(ctx).pop(false),
-                    child: Text(l.cancel),
+                const SizedBox(height: 10),
+                Text(
+                  l.deleteDayMessage,
+                  style: TextStyle(
+                    color: p.inkMuted,
+                    fontSize: 13.5,
+                    height: 1.55,
                   ),
-                  const SizedBox(width: 8),
-                  FilledButton(
-                    style: FilledButton.styleFrom(backgroundColor: p.danger),
-                    onPressed: () => Navigator.of(ctx).pop(true),
-                    child: Text(l.deleteDayAction),
-                  ),
-                ],
-              ),
-            ],
+                ),
+                const SizedBox(height: 18),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    TextButton(
+                      onPressed: () => Navigator.of(ctx).pop(false),
+                      child: Text(l.cancel),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton(
+                      style: FilledButton.styleFrom(backgroundColor: p.danger),
+                      onPressed: () => Navigator.of(ctx).pop(true),
+                      child: Text(l.deleteDayAction),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -331,111 +390,927 @@ class _HomeScreenState extends State<HomeScreen> {
     return confirmed == true;
   }
 
+  Future<void> _confirmAndSnapEntry(
+    DiaryEntry entry,
+    ThanosSnapController snapCtrl,
+  ) async {
+    final confirmed = await _askConfirmDelete();
+    if (confirmed != true || !mounted) return;
+    await Future.delayed(const Duration(milliseconds: 60));
+    if (!mounted) return;
+    final latestCtrl = _snapControllers[entry.dateKey] ?? snapCtrl;
+    final snapped = await latestCtrl.snap();
+    if (!snapped && mounted) {
+      await _performDeletion(entry);
+    }
+  }
+
   Future<void> _performDeletion(DiaryEntry entry) async {
     await widget.vaultService.deleteEntryAndAllMedia(entry.dateKey);
     await widget.reminderService.syncDailyReminder();
     await _refresh();
   }
 
-  Widget _buildTagsBar(BuildContext context, DiaryPalette p, dynamic l) {
+  Widget _buildSearchField(DiaryPalette p, dynamic l) {
+    return LiquidGlassSurface.card(
+      borderRadius: 18,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      child: Row(
+        children: [
+          Icon(Icons.search_rounded, size: 18, color: p.inkMuted),
+          const SizedBox(width: 8),
+          Expanded(
+            child: TextField(
+              controller: _searchCtrl,
+              style: TextStyle(color: p.ink, fontSize: 13),
+              decoration: InputDecoration(
+                hintText: l.searchEntriesHint,
+                hintStyle: TextStyle(color: p.inkMuted, fontSize: 12.5),
+                isDense: true,
+                border: InputBorder.none,
+                contentPadding: EdgeInsets.zero,
+              ),
+            ),
+          ),
+          if (_searchQuery.isNotEmpty)
+            GestureDetector(
+              onTap: _searchCtrl.clear,
+              child: Icon(Icons.close_rounded, size: 16, color: p.inkMuted),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTopBar(
+    BuildContext context,
+    DiaryPalette p,
+    dynamic l,
+    double screenWidth,
+    double hPad,
+    double topInset,
+  ) {
+    final btnSize = screenWidth < 430 ? 34.0 : 38.0;
+    final iconSize = screenWidth < 430 ? 17.5 : 19.0;
+
+    return Positioned(
+      top: topInset + 10,
+      left: hPad,
+      right: hPad,
+      child: LiquidGlassScope(
+        quality: GlassQuality.standard,
+        useBackdropGroup: false,
+        child: Row(
+          children: [
+            LiquidGlassSurface(
+              borderRadius: 24,
+              padding: const EdgeInsetsDirectional.fromSTEB(10, 8, 15, 8),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Image.asset(
+                    'assets/images/shab_negar_emblem.png',
+                    width: 26,
+                    height: 26,
+                    fit: BoxFit.contain,
+                    filterQuality: FilterQuality.high,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    l.appTitle,
+                    style: TextStyle(
+                      color: p.ink,
+                      fontSize: 17.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Spacer(),
+            LiquidGlassPillGroup(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ThemeSwitcher(
+                    builder: (switcherContext) {
+                      return LiquidGlassIconButton(
+                        grouped: true,
+                        size: btnSize,
+                        iconSize: iconSize,
+                        icon: p.isLight
+                            ? Icons.dark_mode_outlined
+                            : Icons.light_mode_outlined,
+                        iconColor: p.ink,
+                        onTap: () {
+                          final nextBrightness = p.isLight
+                              ? Brightness.dark
+                              : Brightness.light;
+                          widget.prefsService.setBrightness(nextBrightness);
+                          ThemeSwitcher.of(switcherContext).changeTheme(
+                            theme: AppTheme.build(nextBrightness),
+                            isReversed: !p.isLight,
+                          );
+                        },
+                      );
+                    },
+                  ),
+                  const SizedBox(width: 4),
+                  LiquidGlassIconButton(
+                    grouped: true,
+                    size: btnSize,
+                    iconSize: iconSize,
+                    icon: Icons.translate_rounded,
+                    iconColor: p.ink,
+                    onTap: widget.onToggleLocale,
+                  ),
+                  const SizedBox(width: 4),
+                  LiquidGlassIconButton(
+                    grouped: true,
+                    size: btnSize,
+                    iconSize: iconSize,
+                    tooltip: l.downloadsOtherPlatformsTooltip,
+                    icon: Icons.devices_rounded,
+                    iconColor: p.accent,
+                    onTap: () => PlatformDownloadsSheet.show(context),
+                  ),
+                  const SizedBox(width: 4),
+                  _isImportingBackup
+                      ? SizedBox.square(
+                          dimension: btnSize,
+                          child: Padding(
+                            padding: const EdgeInsets.all(9),
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: p.accent,
+                            ),
+                          ),
+                        )
+                      : LiquidGlassIconButton(
+                          grouped: true,
+                          size: btnSize,
+                          iconSize: iconSize,
+                          tooltip: l.backupRestore,
+                          icon: Icons.file_download_outlined,
+                          iconColor: p.ink,
+                          onTap: _handleImportBackup,
+                        ),
+                  const SizedBox(width: 4),
+                  _isExportingBackup
+                      ? SizedBox.square(
+                          dimension: btnSize,
+                          child: Padding(
+                            padding: const EdgeInsets.all(9),
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: p.accent,
+                            ),
+                          ),
+                        )
+                      : LiquidGlassIconButton(
+                          grouped: true,
+                          size: btnSize,
+                          iconSize: iconSize,
+                          tooltip: l.backupExport,
+                          icon: Icons.file_upload_outlined,
+                          iconColor: p.ink,
+                          onTap: _handleExportBackup,
+                        ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDesktopBody(
+    BuildContext context,
+    DiaryPalette p,
+    dynamic l, {
+    required double screenWidth,
+    required double hPad,
+    required double topInset,
+    required double bottomInset,
+    required List<DiaryEntry> visibleEntries,
+  }) {
+    final sidebarWidth = screenWidth >= 1440 ? 404.0 : 368.0;
+    const columnGap = 24.0;
+    final rightPaneEndPad = hPad + 8.0;
+    final mainPaneWidth =
+        screenWidth - hPad - rightPaneEndPad - sidebarWidth - columnGap;
+    final crossAxisCount = mainPaneWidth >= 1120
+        ? 3
+        : (mainPaneWidth >= 620 ? 2 : 1);
+
+    final todayKey = DiaryDateKey.todayKey();
+    final hasTodayEntry =
+        _monthIndicators.containsKey(todayKey) ||
+        _recentEntries.any((e) => e.dateKey == todayKey);
+
+    return Padding(
+      padding: EdgeInsetsDirectional.only(start: hPad),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            width: sidebarWidth + 12.0,
+            child: ScrollbarTheme(
+              data: const ScrollbarThemeData(
+                crossAxisMargin: 2,
+                radius: Radius.circular(8),
+                thickness: WidgetStatePropertyAll(5),
+              ),
+              child: DiarySilkyScroll.vertical(
+                builder: (ctx, controller, physics, _) => SingleChildScrollView(
+                  controller: controller,
+                  physics: physics,
+                  padding: EdgeInsetsDirectional.fromSTEB(
+                    0,
+                    topInset + 76,
+                    12.0,
+                    bottomInset + 28,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _TodayHeroCard(
+                        todayKey: todayKey,
+                        hasTodayEntry: hasTodayEntry,
+                        onTap: () => _openDay(todayKey),
+                      ),
+                      const SizedBox(height: 16),
+                      JalaliCalendarCard(
+                        focusedDate: _focusedDate,
+                        indicators: _monthIndicators,
+                        onMonthChanged: (dt) {
+                          setState(() => _focusedDate = dt);
+                          _refresh();
+                        },
+                        onDayTap: _openDay,
+                        onOpenDateWheel: _openDateWheelPicker,
+                      ),
+                      const SizedBox(height: 16),
+                      _MonthlyMoodSummaryCard(indicators: _monthIndicators),
+                      if (_allTags.isNotEmpty) ...[
+                        const SizedBox(height: 16),
+                        _DesktopTagsCard(
+                          allTags: _allTags,
+                          activeTagFilter: _activeTagFilter,
+                          onOpenExplorer: (anchor) =>
+                              _openTagExplorer(morphAnchor: anchor),
+                          onTagTap: (tag) {
+                            setState(() {
+                              _activeTagFilter = _activeTagFilter == tag
+                                  ? null
+                                  : tag;
+                            });
+                            _refresh();
+                          },
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: columnGap - 12.0),
+          Expanded(
+            child: ScrollbarTheme(
+              data: const ScrollbarThemeData(
+                crossAxisMargin: 6,
+                radius: Radius.circular(8),
+                thickness: WidgetStatePropertyAll(6),
+              ),
+              child: DiarySilkyScroll.vertical(
+                builder: (ctx, controller, physics, _) => CustomScrollView(
+                  controller: controller,
+                  physics: physics,
+                  slivers: [
+                    SliverPadding(
+                      padding: EdgeInsetsDirectional.fromSTEB(
+                        0,
+                        topInset + 76,
+                        rightPaneEndPad,
+                        14,
+                      ),
+                      sliver: SliverToBoxAdapter(
+                        child: _buildDesktopMainHeader(
+                          context,
+                          p,
+                          l,
+                          visibleEntries.length,
+                        ),
+                      ),
+                    ),
+                    if (visibleEntries.isEmpty)
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: EdgeInsetsDirectional.only(
+                            end: rightPaneEndPad,
+                            bottom: bottomInset + 32,
+                          ),
+                          child: LiquidGlassSurface.card(
+                            borderRadius: 24,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 24,
+                              vertical: 48,
+                            ),
+                            child: Column(
+                              children: [
+                                Icon(
+                                  _searchQuery.isNotEmpty
+                                      ? Icons.search_off_rounded
+                                      : Icons.menu_book_rounded,
+                                  size: 36,
+                                  color: p.inkMuted.withValues(alpha: 0.6),
+                                ),
+                                const SizedBox(height: 10),
+                                Text(
+                                  _searchQuery.isNotEmpty
+                                      ? l.searchNoResults
+                                      : l.recentEditsEmpty,
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: p.inkMuted,
+                                    fontSize: 14,
+                                    height: 1.6,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      )
+                    else if (crossAxisCount == 1)
+                      SliverPadding(
+                        padding: EdgeInsetsDirectional.only(
+                          end: rightPaneEndPad,
+                          bottom: bottomInset + 32,
+                        ),
+                        sliver: SliverList.separated(
+                          itemCount: visibleEntries.length,
+                          separatorBuilder: (_, __) =>
+                              const SizedBox(height: 12),
+                          itemBuilder: (_, idx) {
+                            final entry = visibleEntries[idx];
+                            final snapCtrl = _snapControllers.putIfAbsent(
+                              entry.dateKey,
+                              () => ThanosSnapController(),
+                            );
+                            return ThanosSnapDeletable(
+                              key: ValueKey('snap_${entry.dateKey}'),
+                              controller: snapCtrl,
+                              particleSize: _desktopCardParticleSize,
+                              onCompleted: () => _performDeletion(entry),
+                              child: _RecentEntryCard(
+                                entry: entry,
+                                activeTagFilter: _activeTagFilter,
+                                isDesktopGrid: false,
+                                onTap: () => _openDay(entry.dateKey),
+                                onDeleteTap: () =>
+                                    _confirmAndSnapEntry(entry, snapCtrl),
+                                onTagTap: (tag) {
+                                  setState(() {
+                                    _activeTagFilter = _activeTagFilter == tag
+                                        ? null
+                                        : tag;
+                                  });
+                                  _refresh();
+                                },
+                              ),
+                            );
+                          },
+                        ),
+                      )
+                    else
+                      SliverPadding(
+                        padding: EdgeInsetsDirectional.only(
+                          end: rightPaneEndPad,
+                          bottom: bottomInset + 32,
+                        ),
+                        sliver: SliverGrid(
+                          gridDelegate:
+                              SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: crossAxisCount,
+                                mainAxisExtent: 172,
+                                crossAxisSpacing: 14,
+                                mainAxisSpacing: 14,
+                              ),
+                          delegate: SliverChildBuilderDelegate((_, idx) {
+                            final entry = visibleEntries[idx];
+                            final snapCtrl = _snapControllers.putIfAbsent(
+                              entry.dateKey,
+                              () => ThanosSnapController(),
+                            );
+                            return ThanosSnapDeletable(
+                              key: ValueKey('snap_${entry.dateKey}'),
+                              controller: snapCtrl,
+                              shrinkAfter: false,
+                              particleSize: _desktopCardParticleSize,
+                              onCompleted: () => _performDeletion(entry),
+                              child: _RecentEntryCard(
+                                entry: entry,
+                                activeTagFilter: _activeTagFilter,
+                                isDesktopGrid: true,
+                                onTap: () => _openDay(entry.dateKey),
+                                onDeleteTap: () =>
+                                    _confirmAndSnapEntry(entry, snapCtrl),
+                                onTagTap: (tag) {
+                                  setState(() {
+                                    _activeTagFilter = _activeTagFilter == tag
+                                        ? null
+                                        : tag;
+                                  });
+                                  _refresh();
+                                },
+                              ),
+                            );
+                          }, childCount: visibleEntries.length),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDesktopMainHeader(
+    BuildContext context,
+    DiaryPalette p,
+    dynamic l,
+    int visibleCount,
+  ) {
+    final countText = context.isPersian
+        ? DiaryDateKey.toPersianDigits('$visibleCount')
+        : '$visibleCount';
+
+    return Row(
+      children: [
+        Expanded(
+          child: Row(
+            children: [
+              Icon(
+                _activeTagFilter != null
+                    ? Icons.tag_rounded
+                    : Icons.history_rounded,
+                size: 20,
+                color: p.accent,
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  _activeTagFilter != null
+                      ? l.filterByTag(_activeTagFilter!)
+                      : l.recentEditsTitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: p.ink,
+                    fontSize: 16.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 9,
+                  vertical: 2.5,
+                ),
+                decoration: BoxDecoration(
+                  color: p.accent.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  countText,
+                  style: TextStyle(
+                    color: p.accent,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              if (_activeTagFilter != null) ...[
+                const SizedBox(width: 10),
+                LiquidGlassSurface.card(
+                  borderRadius: 14,
+                  tintOverride: p.accent,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  onTap: () {
+                    setState(() => _activeTagFilter = null);
+                    _refresh();
+                  },
+                  stretchOnTouch: true,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        l.clearFilter,
+                        style: TextStyle(
+                          color: p.accent,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Icon(Icons.close_rounded, size: 14, color: p.accent),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(width: 16),
+        SizedBox(width: 280, child: _buildSearchField(p, l)),
+      ],
+    );
+  }
+
+  Widget _buildTagsBar(
+    BuildContext context,
+    DiaryPalette p,
+    dynamic l,
+    double hPad,
+  ) {
     final tagCountStr = context.isPersian
         ? DiaryDateKey.toPersianDigits('${_allTags.length}')
         : '${_allTags.length}';
 
     return SizedBox(
       height: 42,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        clipBehavior: Clip.none,
-        physics: const BouncingScrollPhysics(
-          parent: AlwaysScrollableScrollPhysics(),
-        ),
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        children: [
-          GlassMorphTrigger(
-            builder: (_, anchor) => LiquidGlassSurface.card(
-              borderRadius: 16,
-              tintOverride: p.accent,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              stretchOnTouch: true,
-              onTap: () => _openTagExplorer(morphAnchor: anchor),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.tag_rounded, size: 16, color: p.accent),
-                  const SizedBox(width: 5),
-                  Text(
-                    l.tagsLabel,
-                    style: TextStyle(
-                      color: p.ink,
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 1.5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: p.accent.withValues(alpha: 0.20),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(
-                      tagCountStr,
+      child: DiarySilkyScroll.horizontal(
+        builder: (ctx, controller, physics, _) => ListView(
+          controller: controller,
+          physics: physics,
+          scrollDirection: Axis.horizontal,
+          clipBehavior: Clip.none,
+          padding: EdgeInsets.symmetric(horizontal: hPad),
+          children: [
+            GlassMorphTrigger(
+              builder: (_, anchor) => LiquidGlassSurface.card(
+                borderRadius: 16,
+                tintOverride: p.accent,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                stretchOnTouch: true,
+                onTap: () => _openTagExplorer(morphAnchor: anchor),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.tag_rounded, size: 16, color: p.accent),
+                    const SizedBox(width: 5),
+                    Text(
+                      l.tagsLabel,
                       style: TextStyle(
-                        color: p.accent,
-                        fontSize: 11,
+                        color: p.ink,
+                        fontSize: 12.5,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          for (int i = 0; i < _allTags.length; i++) ...[
-            if (i > 0) const SizedBox(width: 8),
-            Builder(
-              builder: (_) {
-                final tag = _allTags[i];
-                final active = _activeTagFilter == tag;
-                return LiquidGlassSurface.card(
-                  borderRadius: 16,
-                  tintOverride: active ? p.accent : null,
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  stretchOnTouch: true,
-                  onTap: () {
-                    setState(() {
-                      _activeTagFilter = active ? null : tag;
-                    });
-                    _refresh();
-                  },
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        '#$tag',
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 1.5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: p.accent.withValues(alpha: 0.20),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        tagCountStr,
                         style: TextStyle(
-                          color: active ? p.accent : p.ink,
-                          fontSize: 12.5,
-                          fontWeight:
-                              active ? FontWeight.w700 : FontWeight.w500,
+                          color: p.accent,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
-                      if (active) ...[
-                        const SizedBox(width: 5),
-                        Icon(Icons.close_rounded, size: 13.5, color: p.accent),
-                      ],
-                    ],
-                  ),
-                );
-              },
+                    ),
+                  ],
+                ),
+              ),
             ),
+            const SizedBox(width: 8),
+            for (int i = 0; i < _allTags.length; i++) ...[
+              if (i > 0) const SizedBox(width: 8),
+              Builder(
+                builder: (_) {
+                  final tag = _allTags[i];
+                  final active = _activeTagFilter == tag;
+                  return LiquidGlassSurface.card(
+                    borderRadius: 16,
+                    tintOverride: active ? p.accent : null,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    stretchOnTouch: true,
+                    onTap: () {
+                      setState(() {
+                        _activeTagFilter = active ? null : tag;
+                      });
+                      _refresh();
+                    },
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          '#$tag',
+                          style: TextStyle(
+                            color: active ? p.accent : p.ink,
+                            fontSize: 12.5,
+                            fontWeight: active
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                          ),
+                        ),
+                        if (active) ...[
+                          const SizedBox(width: 5),
+                          Icon(
+                            Icons.close_rounded,
+                            size: 13.5,
+                            color: p.accent,
+                          ),
+                        ],
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ],
           ],
-        ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMobileBody(
+    BuildContext context,
+    DiaryPalette p,
+    dynamic l, {
+    required double hPad,
+    required double topInset,
+    required double bottomInset,
+    required List<DiaryEntry> visibleEntries,
+  }) {
+    final isDesktopOs =
+        Platform.isLinux || Platform.isWindows || Platform.isMacOS;
+    final countStr = context.isPersian
+        ? DiaryDateKey.toPersianDigits('${visibleEntries.length}')
+        : '${visibleEntries.length}';
+
+    return ScrollbarTheme(
+      data: const ScrollbarThemeData(
+        crossAxisMargin: 4,
+        radius: Radius.circular(8),
+        thickness: WidgetStatePropertyAll(5),
+      ),
+      child: DiarySilkyScroll.vertical(
+        builder: (ctx, controller, physics, _) => CustomScrollView(
+          controller: controller,
+          physics: physics,
+          slivers: [
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(hPad, topInset + 74, hPad, 0),
+              sliver: SliverToBoxAdapter(
+                child: JalaliCalendarCard(
+                  focusedDate: _focusedDate,
+                  indicators: _monthIndicators,
+                  onMonthChanged: (dt) {
+                    setState(() => _focusedDate = dt);
+                    _refresh();
+                  },
+                  onDayTap: _openDay,
+                  onOpenDateWheel: _openDateWheelPicker,
+                ),
+              ),
+            ),
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(hPad, 14, hPad, 0),
+              sliver: SliverToBoxAdapter(
+                child: _MonthlyMoodSummaryCard(indicators: _monthIndicators),
+              ),
+            ),
+            if (_allTags.isNotEmpty)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 14),
+                  child: _buildTagsBar(context, p, l, hPad),
+                ),
+              ),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(hPad + 4, 18, hPad + 4, 10),
+                child: Row(
+                  children: [
+                    Icon(
+                      _activeTagFilter != null
+                          ? Icons.tag_rounded
+                          : Icons.history_rounded,
+                      size: 18,
+                      color: p.accent,
+                    ),
+                    const SizedBox(width: 7),
+                    Text(
+                      _activeTagFilter != null
+                          ? l.filterByTag(_activeTagFilter!)
+                          : l.recentEditsTitle,
+                      style: TextStyle(
+                        color: p.ink,
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    if (visibleEntries.isNotEmpty)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: p.accent.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          countStr,
+                          style: TextStyle(
+                            color: p.accent,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    const Spacer(),
+                    if (_activeTagFilter != null)
+                      LiquidGlassSurface.card(
+                        borderRadius: 14,
+                        tintOverride: p.accent,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        onTap: () {
+                          setState(() => _activeTagFilter = null);
+                          _refresh();
+                        },
+                        stretchOnTouch: true,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              l.clearFilter,
+                              style: TextStyle(
+                                color: p.accent,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            Icon(
+                              Icons.close_rounded,
+                              size: 14,
+                              color: p.accent,
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(hPad, 0, hPad, 12),
+              sliver: SliverToBoxAdapter(child: _buildSearchField(p, l)),
+            ),
+            if (visibleEntries.isEmpty)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    hPad,
+                    6,
+                    hPad,
+                    bottomInset + 116,
+                  ),
+                  child: LiquidGlassSurface.card(
+                    borderRadius: 22,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 28,
+                    ),
+                    child: Column(
+                      children: [
+                        Icon(
+                          _searchQuery.isNotEmpty
+                              ? Icons.search_off_rounded
+                              : Icons.menu_book_rounded,
+                          size: 30,
+                          color: p.inkMuted.withValues(alpha: 0.6),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          _searchQuery.isNotEmpty
+                              ? l.searchNoResults
+                              : l.recentEditsEmpty,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: p.inkMuted,
+                            fontSize: 13.5,
+                            height: 1.6,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              )
+            else
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(hPad, 4, hPad, bottomInset + 116),
+                sliver: SliverList.separated(
+                  itemCount: visibleEntries.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 11),
+                  itemBuilder: (_, idx) {
+                    final entry = visibleEntries[idx];
+                    final snapCtrl = _snapControllers.putIfAbsent(
+                      entry.dateKey,
+                      () => ThanosSnapController(),
+                    );
+
+                    return Dismissible(
+                      key: ValueKey('recent_${entry.dateKey}'),
+                      direction: DismissDirection.endToStart,
+                      confirmDismiss: (_) async {
+                        final confirmed = await _askConfirmDelete();
+                        if (confirmed == true && mounted) {
+                          Future.delayed(
+                            const Duration(milliseconds: 120),
+                            () async {
+                              if (!mounted) return;
+                              final ctrl =
+                                  _snapControllers[entry.dateKey] ?? snapCtrl;
+                              final snapped = await ctrl.snap();
+                              if (!snapped && mounted) {
+                                await _performDeletion(entry);
+                              }
+                            },
+                          );
+                        }
+                        return false;
+                      },
+                      background: Container(
+                        alignment: AlignmentDirectional.centerEnd,
+                        padding: const EdgeInsets.symmetric(horizontal: 22),
+                        decoration: BoxDecoration(
+                          color: p.danger.withValues(alpha: 0.22),
+                          borderRadius: BorderRadius.circular(22),
+                          border: Border.all(
+                            color: p.danger.withValues(alpha: 0.45),
+                          ),
+                        ),
+                        child: Icon(
+                          CupertinoIcons.trash,
+                          color: p.danger,
+                          size: 24,
+                        ),
+                      ),
+                      child: ThanosSnapDeletable(
+                        key: ValueKey('snap_${entry.dateKey}'),
+                        controller: snapCtrl,
+                        particleSize: isDesktopOs
+                            ? _desktopCardParticleSize
+                            : _mobileCardParticleSize,
+                        onCompleted: () => _performDeletion(entry),
+                        child: _RecentEntryCard(
+                          entry: entry,
+                          activeTagFilter: _activeTagFilter,
+                          isDesktopGrid: false,
+                          onTap: () => _openDay(entry.dateKey),
+                          onDeleteTap: () =>
+                              _confirmAndSnapEntry(entry, snapCtrl),
+                          onTagTap: (tag) {
+                            setState(() {
+                              _activeTagFilter = _activeTagFilter == tag
+                                  ? null
+                                  : tag;
+                            });
+                            _refresh();
+                          },
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -446,6 +1321,16 @@ class _HomeScreenState extends State<HomeScreen> {
     final l = context.l10n;
     final topInset = MediaQuery.paddingOf(context).top;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final isWideDesktop = screenWidth >= 960;
+    final isDesktopOs =
+        Platform.isLinux || Platform.isWindows || Platform.isMacOS;
+    final hPad = isWideDesktop
+        ? 24.0
+        : (screenWidth > 760
+              ? (screenWidth - 720) / 2
+              : (isDesktopOs ? 22.0 : 16.0));
+    final visibleEntries = _visibleEntries;
 
     return ThemeSwitchingArea(
       child: Scaffold(
@@ -454,223 +1339,32 @@ class _HomeScreenState extends State<HomeScreen> {
             fit: StackFit.expand,
             children: [
               const AmbientGlassBackdrop(),
-              CustomScrollView(
-                physics: const BouncingScrollPhysics(
-                  parent: AlwaysScrollableScrollPhysics(),
+              if (isWideDesktop)
+                _buildDesktopBody(
+                  context,
+                  p,
+                  l,
+                  screenWidth: screenWidth,
+                  hPad: hPad,
+                  topInset: topInset,
+                  bottomInset: bottomInset,
+                  visibleEntries: visibleEntries,
+                )
+              else
+                _buildMobileBody(
+                  context,
+                  p,
+                  l,
+                  hPad: hPad,
+                  topInset: topInset,
+                  bottomInset: bottomInset,
+                  visibleEntries: visibleEntries,
                 ),
-                slivers: [
-                  SliverPadding(
-                    padding: EdgeInsets.fromLTRB(16, topInset + 74, 16, 0),
-                    sliver: SliverToBoxAdapter(
-                      child: JalaliCalendarCard(
-                        focusedDate: _focusedDate,
-                        indicators: _monthIndicators,
-                        onMonthChanged: (dt) {
-                          setState(() => _focusedDate = dt);
-                          _refresh();
-                        },
-                        onDayTap: _openDay,
-                        onOpenDateWheel: _openDateWheelPicker,
-                      ),
-                    ),
-                  ),
-                  if (_allTags.isNotEmpty)
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.only(top: 14),
-                        child: _buildTagsBar(context, p, l),
-                      ),
-                    ),
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 18, 20, 10),
-                      child: Row(
-                        children: [
-                          Icon(
-                            _activeTagFilter != null
-                                ? Icons.tag_rounded
-                                : Icons.history_rounded,
-                            size: 18,
-                            color: p.accent,
-                          ),
-                          const SizedBox(width: 7),
-                          Text(
-                            _activeTagFilter != null
-                                ? l.filterByTag(_activeTagFilter!)
-                                : l.recentEditsTitle,
-                            style: TextStyle(
-                              color: p.ink,
-                              fontSize: 14.5,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          if (_recentEntries.isNotEmpty)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: p.accent.withValues(alpha: 0.16),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Text(
-                                context.isPersian
-                                    ? DiaryDateKey.toPersianDigits(
-                                        '${_recentEntries.length}',
-                                      )
-                                    : '${_recentEntries.length}',
-                                style: TextStyle(
-                                  color: p.accent,
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                          const Spacer(),
-                          if (_activeTagFilter != null)
-                            LiquidGlassSurface.card(
-                              borderRadius: 14,
-                              tintOverride: p.accent,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 5,
-                              ),
-                              onTap: () {
-                                setState(() => _activeTagFilter = null);
-                                _refresh();
-                              },
-                              stretchOnTouch: true,
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    l.clearFilter,
-                                    style: TextStyle(
-                                      color: p.accent,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Icon(
-                                    Icons.close_rounded,
-                                    size: 14,
-                                    color: p.accent,
-                                  ),
-                                ],
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  if (_recentEntries.isEmpty)
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          16,
-                          6,
-                          16,
-                          bottomInset + 116,
-                        ),
-                        child: LiquidGlassSurface.card(
-                          borderRadius: 22,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 20,
-                            vertical: 28,
-                          ),
-                          child: Text(
-                            l.recentEditsEmpty,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: p.inkMuted,
-                              fontSize: 13.5,
-                              height: 1.6,
-                            ),
-                          ),
-                        ),
-                      ),
-                    )
-                  else
-                    SliverPadding(
-                      padding: EdgeInsets.fromLTRB(
-                        16,
-                        4,
-                        16,
-                        bottomInset + 116,
-                      ),
-                      sliver: SliverList.separated(
-                        itemCount: _recentEntries.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 11),
-                        itemBuilder: (_, idx) {
-                          final entry = _recentEntries[idx];
-                          final snapCtrl = _snapControllers.putIfAbsent(
-                            entry.dateKey,
-                            () => ThanosSnapController(),
-                          );
-
-                          return Dismissible(
-                            key: ValueKey('recent_${entry.dateKey}'),
-                            direction: DismissDirection.endToStart,
-                            confirmDismiss: (_) async {
-                              final confirmed = await _askConfirmDelete();
-                              if (confirmed == true) {
-                                Future.delayed(
-                                  const Duration(milliseconds: 150),
-                                  () => snapCtrl.snap(),
-                                );
-                              }
-                              return false;
-                            },
-                            background: Container(
-                              alignment: AlignmentDirectional.centerEnd,
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 22),
-                              decoration: BoxDecoration(
-                                color: p.danger.withValues(alpha: 0.22),
-                                borderRadius: BorderRadius.circular(22),
-                                border: Border.all(
-                                  color: p.danger.withValues(alpha: 0.45),
-                                ),
-                              ),
-                              child: Icon(
-                                CupertinoIcons.trash,
-                                color: p.danger,
-                                size: 24,
-                              ),
-                            ),
-                            child: ThanosSnapDeletable(
-                              controller: snapCtrl,
-                              onCompleted: () => _performDeletion(entry),
-                              child: _RecentEntryCard(
-                                entry: entry,
-                                activeTagFilter: _activeTagFilter,
-                                onTap: () => _openDay(entry.dateKey),
-                                onTagTap: (tag) {
-                                  setState(() {
-                                    _activeTagFilter =
-                                        _activeTagFilter == tag ? null : tag;
-                                  });
-                                  _refresh();
-                                },
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                ],
-              ),
               Positioned(
                 top: 0,
                 left: 0,
                 right: 0,
-                child: LiquidScrollEdgeFade(
-                  isTop: true,
-                  height: topInset + 72,
-                ),
+                child: LiquidScrollEdgeFade(isTop: true, height: topInset + 72),
               ),
               Positioned(
                 bottom: 0,
@@ -678,7 +1372,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 right: 0,
                 child: LiquidScrollEdgeFade(
                   isTop: false,
-                  height: bottomInset + 84,
+                  height: bottomInset + (isWideDesktop ? 36 : 84),
                 ),
               ),
             ],
@@ -686,155 +1380,30 @@ class _HomeScreenState extends State<HomeScreen> {
           overlay: Stack(
             fit: StackFit.expand,
             children: [
-              Positioned(
-                top: topInset + 10,
-                left: 16,
-                right: 16,
-                child: LiquidGlassScope(
-                  quality: GlassQuality.standard,
-                  useBackdropGroup: false,
-                  child: Row(
-                    children: [
-                      LiquidGlassSurface(
-                        borderRadius: 24,
-                        padding: const EdgeInsetsDirectional.fromSTEB(
-                          10,
-                          8,
-                          15,
-                          8,
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Image.asset(
-                              'assets/images/shab_negar_emblem.png',
-                              width: 26,
-                              height: 26,
-                              fit: BoxFit.contain,
-                              filterQuality: FilterQuality.high,
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              l.appTitle,
-                              style: TextStyle(
-                                color: p.ink,
-                                fontSize: 17.5,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const Spacer(),
-                      LiquidGlassPillGroup(
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            ThemeSwitcher(
-                              builder: (switcherContext) {
-                                return LiquidGlassIconButton(
-                                  grouped: true,
-                                  size: 38,
-                                  iconSize: 19,
-                                  icon: p.isLight
-                                      ? Icons.dark_mode_outlined
-                                      : Icons.light_mode_outlined,
-                                  iconColor: p.ink,
-                                  onTap: () {
-                                    final nextBrightness = p.isLight
-                                        ? Brightness.dark
-                                        : Brightness.light;
-                                    widget.prefsService
-                                        .setBrightness(nextBrightness);
-                                    ThemeSwitcher.of(switcherContext)
-                                        .changeTheme(
-                                      theme: AppTheme.build(nextBrightness),
-                                      isReversed: !p.isLight,
-                                    );
-                                  },
-                                );
-                              },
-                            ),
-                            const SizedBox(width: 4),
-                            LiquidGlassIconButton(
-                              grouped: true,
-                              size: 38,
-                              iconSize: 19,
-                              icon: Icons.translate_rounded,
-                              iconColor: p.ink,
-                              onTap: widget.onToggleLocale,
-                            ),
-                            const SizedBox(width: 4),
-                            _isImportingBackup
-                                ? SizedBox.square(
-                                    dimension: 38,
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(10),
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: p.accent,
-                                      ),
-                                    ),
-                                  )
-                                : LiquidGlassIconButton(
-                                    grouped: true,
-                                    size: 38,
-                                    iconSize: 19,
-                                    tooltip: l.backupRestore,
-                                    icon: Icons.file_download_outlined,
-                                    iconColor: p.ink,
-                                    onTap: _handleImportBackup,
-                                  ),
-                            const SizedBox(width: 4),
-                            _isExportingBackup
-                                ? SizedBox.square(
-                                    dimension: 38,
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(10),
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: p.accent,
-                                      ),
-                                    ),
-                                  )
-                                : LiquidGlassIconButton(
-                                    grouped: true,
-                                    size: 38,
-                                    iconSize: 19,
-                                    tooltip: l.backupExport,
-                                    icon: Icons.file_upload_outlined,
-                                    iconColor: p.ink,
-                                    onTap: _handleExportBackup,
-                                  ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              PositionedDirectional(
-                bottom: bottomInset + 22,
-                end: 20,
-                child: LiquidGlassScope(
-                  variant: GlassVariant.clear,
-                  quality: GlassQuality.standard,
-                  useBackdropGroup: false,
-                  child: LiquidGlassSurface(
-                    isCircular: true,
+              _buildTopBar(context, p, l, screenWidth, hPad, topInset),
+              if (!isWideDesktop)
+                PositionedDirectional(
+                  bottom: bottomInset + 22,
+                  end: hPad + 4,
+                  child: LiquidGlassScope(
                     variant: GlassVariant.clear,
                     quality: GlassQuality.standard,
-                    tintOverride: p.accent,
-                    stretchOnTouch: true,
-                    inflateOnTouch: true,
-                    onTap: () => _openDay(DiaryDateKey.todayKey()),
-                    child: SizedBox.square(
-                      dimension: 62,
-                      child: Icon(Icons.edit_rounded, color: p.ink, size: 26),
+                    useBackdropGroup: false,
+                    child: LiquidGlassSurface(
+                      isCircular: true,
+                      variant: GlassVariant.clear,
+                      quality: GlassQuality.standard,
+                      tintOverride: p.accent,
+                      stretchOnTouch: true,
+                      inflateOnTouch: true,
+                      onTap: () => _openDay(DiaryDateKey.todayKey()),
+                      child: SizedBox.square(
+                        dimension: 62,
+                        child: Icon(Icons.edit_rounded, color: p.ink, size: 26),
+                      ),
                     ),
                   ),
                 ),
-              ),
             ],
           ),
         ),
@@ -843,22 +1412,387 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
+class _TodayHeroCard extends StatelessWidget {
+  final String todayKey;
+  final bool hasTodayEntry;
+  final VoidCallback onTap;
+
+  const _TodayHeroCard({
+    required this.todayKey,
+    required this.hasTodayEntry,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final l = context.l10n;
+    final readableDate = DiaryDateKey.formatReadable(
+      todayKey,
+      isPersian: context.isPersian,
+    );
+
+    return LiquidGlassSurface.hero(
+      borderRadius: 24,
+      tintOverride: p.accent,
+      padding: const EdgeInsets.all(16),
+      stretchOnTouch: true,
+      onTap: onTap,
+      child: Row(
+        children: [
+          Container(
+            width: 46,
+            height: 46,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [p.accent, p.accentSecondary],
+              ),
+              borderRadius: BorderRadius.circular(15),
+              boxShadow: [
+                BoxShadow(
+                  color: p.accent.withValues(alpha: 0.35),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Icon(
+              hasTodayEntry ? Icons.auto_stories_rounded : Icons.edit_rounded,
+              color: Colors.white,
+              size: 22,
+            ),
+          ),
+          const SizedBox(width: 13),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  hasTodayEntry ? l.todayCardOpen : l.todayCardWrite,
+                  style: TextStyle(
+                    color: p.ink,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  readableDate,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: p.inkMuted,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Icon(Icons.arrow_forward_ios_rounded, size: 14, color: p.accent),
+        ],
+      ),
+    );
+  }
+}
+
+class _MonthlyMoodSummaryCard extends StatelessWidget {
+  final Map<String, DiaryMood?> indicators;
+
+  const _MonthlyMoodSummaryCard({required this.indicators});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final l = context.l10n;
+    final isPersian = context.isPersian;
+    final totalDays = indicators.length;
+    final counts = <DiaryMood, int>{};
+    for (final mood in indicators.values) {
+      final m = mood ?? DiaryMood.neutral;
+      counts[m] = (counts[m] ?? 0) + 1;
+    }
+    final sortedMoods = counts.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+
+    final countStr = isPersian
+        ? DiaryDateKey.toPersianDigits('$totalDays')
+        : '$totalDays';
+
+    return LiquidGlassSurface.card(
+      borderRadius: 24,
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.insights_rounded, size: 17, color: p.accent),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Text(
+                  l.monthlyMoodTitle,
+                  style: TextStyle(
+                    color: p.ink,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 2.5,
+                ),
+                decoration: BoxDecoration(
+                  color: p.accent.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Text(
+                  l.backupDaysCount(countStr),
+                  style: TextStyle(
+                    color: p.accent,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (totalDays == 0) ...[
+            const SizedBox(height: 10),
+            Text(
+              l.monthlyMoodEmpty,
+              style: TextStyle(color: p.inkMuted, fontSize: 12.5),
+            ),
+          ] else ...[
+            const SizedBox(height: 12),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: SizedBox(
+                height: 8,
+                child: Row(
+                  children: [
+                    for (final item in sortedMoods)
+                      Expanded(
+                        flex: item.value,
+                        child: Container(
+                          color: item.key.iconColorFor(p.isLight),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final item in sortedMoods.take(4))
+                  Builder(
+                    builder: (_) {
+                      final color = item.key.iconColorFor(p.isLight);
+                      final n = isPersian
+                          ? DiaryDateKey.toPersianDigits('${item.value}')
+                          : '${item.value}';
+                      return Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(11),
+                          color: color.withValues(
+                            alpha: p.isLight ? 0.14 : 0.22,
+                          ),
+                          border: Border.all(
+                            color: color.withValues(alpha: 0.35),
+                            width: 0.9,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(item.key.icon, size: 14, color: color),
+                            const SizedBox(width: 5),
+                            Text(
+                              '${item.key.localizedLabel(context)} ($n)',
+                              style: TextStyle(
+                                color: p.ink,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _DesktopTagsCard extends StatelessWidget {
+  final List<String> allTags;
+  final String? activeTagFilter;
+  final ValueChanged<dynamic> onOpenExplorer;
+  final ValueChanged<String> onTagTap;
+
+  const _DesktopTagsCard({
+    required this.allTags,
+    required this.activeTagFilter,
+    required this.onOpenExplorer,
+    required this.onTagTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final l = context.l10n;
+    final tagCountStr = context.isPersian
+        ? DiaryDateKey.toPersianDigits('${allTags.length}')
+        : '${allTags.length}';
+
+    return LiquidGlassSurface.card(
+      borderRadius: 24,
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.tag_rounded, size: 17, color: p.accent),
+              const SizedBox(width: 6),
+              Text(
+                l.tagsLabel,
+                style: TextStyle(
+                  color: p.ink,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(width: 7),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(
+                  color: p.accent.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  tagCountStr,
+                  style: TextStyle(
+                    color: p.accent,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              const Spacer(),
+              GlassMorphTrigger(
+                builder: (_, anchor) => TextButton(
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                  ),
+                  onPressed: () => onOpenExplorer(anchor),
+                  child: Text(
+                    l.tagsExploreAll,
+                    style: TextStyle(
+                      color: p.accent,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 7,
+            runSpacing: 7,
+            children: [
+              for (final tag in allTags)
+                Builder(
+                  builder: (_) {
+                    final active = activeTagFilter == tag;
+                    return LiquidSpringInteraction(
+                      onTap: () => onTagTap(tag),
+                      borderRadius: BorderRadius.circular(11),
+                      maxDragOffset: 2.0,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(11),
+                          color: active
+                              ? p.accent.withValues(
+                                  alpha: p.isLight ? 0.22 : 0.30,
+                                )
+                              : (p.isLight
+                                    ? Colors.white.withValues(alpha: 0.50)
+                                    : Colors.white.withValues(alpha: 0.08)),
+                          border: Border.all(
+                            color: active
+                                ? p.accent
+                                : (p.isLight
+                                      ? Colors.white.withValues(alpha: 0.72)
+                                      : Colors.white.withValues(alpha: 0.14)),
+                          ),
+                        ),
+                        child: Text(
+                          '#$tag',
+                          style: TextStyle(
+                            color: active ? p.accent : p.ink,
+                            fontSize: 12,
+                            fontWeight: active
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _RecentEntryCard extends StatelessWidget {
   final DiaryEntry entry;
   final String? activeTagFilter;
+  final bool isDesktopGrid;
   final VoidCallback onTap;
+  final VoidCallback? onDeleteTap;
   final ValueChanged<String> onTagTap;
 
   const _RecentEntryCard({
     required this.entry,
     required this.activeTagFilter,
+    required this.isDesktopGrid,
     required this.onTap,
+    this.onDeleteTap,
     required this.onTagTap,
   });
 
   static String _buildSnippet(String markdown) {
-    final sample =
-        markdown.length > 600 ? markdown.substring(0, 600) : markdown;
+    final sample = markdown.length > 600
+        ? markdown.substring(0, 600)
+        : markdown;
     return sample
         .replaceAll(DiaryMediaToken.inlineExtractPattern, ' ')
         .replaceAll(RegExp(r'::align\[(?:left|center|right)\]::\s*'), '')
@@ -885,6 +1819,7 @@ class _RecentEntryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final l = context.l10n;
     final accent = entry.mood?.iconColorFor(p.isLight) ?? p.accent;
     final snippet = _buildSnippet(entry.markdownContent);
 
@@ -892,160 +1827,196 @@ class _RecentEntryCard extends StatelessWidget {
     final hasVideo = entry.markdownContent.contains('::media[video|');
     final hasAudio = entry.markdownContent.contains('::media[audio|');
 
-    return LiquidGlassSurface.card(
-      borderRadius: 22,
-      padding: const EdgeInsets.fromLTRB(14, 13, 12, 13),
-      tintOverride: entry.mood?.color,
-      stretchOnTouch: true,
-      onTap: onTap,
-      child: Stack(
-        children: [
-          PositionedDirectional(
-            start: 0,
-            top: 2,
-            bottom: 2,
-            child: Container(
-              width: 3.5,
-              decoration: BoxDecoration(
-                color: accent,
-                borderRadius: BorderRadius.circular(4),
+    final tagsWidget = entry.tags.isEmpty
+        ? null
+        : isDesktopGrid
+        ? SizedBox(
+            height: 25,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (int i = 0; i < entry.tags.length; i++) ...[
+                    if (i > 0) const SizedBox(width: 6),
+                    _buildTagChip(p, entry.tags[i]),
+                  ],
+                ],
               ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsetsDirectional.only(start: 15.5),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+          )
+        : Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            children: [for (final tag in entry.tags) _buildTagChip(p, tag)],
+          );
+
+    return Stack(
+      fit: isDesktopGrid ? StackFit.expand : StackFit.loose,
+      children: [
+        LiquidGlassSurface.card(
+          borderRadius: 22,
+          padding: const EdgeInsets.fromLTRB(14, 13, 12, 13),
+          tintOverride: entry.mood?.color,
+          stretchOnTouch: true,
+          onTap: onTap,
+          child: Stack(
+            children: [
+              PositionedDirectional(
+                start: 0,
+                top: 2,
+                bottom: 2,
+                child: Container(
+                  width: 3.5,
+                  decoration: BoxDecoration(
+                    color: accent,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsetsDirectional.only(start: 15.5),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (entry.mood != null) ...[
-                      Icon(entry.mood!.icon, size: 16, color: accent),
-                      const SizedBox(width: 6),
-                    ],
-                    Expanded(
-                      child: Text(
-                        DiaryDateKey.formatReadable(
-                          entry.dateKey,
-                          isPersian: context.isPersian,
+                    Row(
+                      children: [
+                        if (entry.mood != null) ...[
+                          Icon(entry.mood!.icon, size: 16, color: accent),
+                          const SizedBox(width: 6),
+                        ],
+                        Expanded(
+                          child: Text(
+                            DiaryDateKey.formatReadable(
+                              entry.dateKey,
+                              isPersian: context.isPersian,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: p.inkMuted,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
                         ),
+                        if (hasImage)
+                          Padding(
+                            padding: const EdgeInsetsDirectional.only(start: 6),
+                            child: Icon(
+                              Icons.image_outlined,
+                              size: 14,
+                              color: p.inkMuted,
+                            ),
+                          ),
+                        if (hasVideo)
+                          Padding(
+                            padding: const EdgeInsetsDirectional.only(start: 5),
+                            child: Icon(
+                              Icons.videocam_outlined,
+                              size: 15,
+                              color: p.inkMuted,
+                            ),
+                          ),
+                        if (hasAudio)
+                          Padding(
+                            padding: const EdgeInsetsDirectional.only(start: 5),
+                            child: Icon(
+                              Icons.graphic_eq_rounded,
+                              size: 14,
+                              color: p.inkMuted,
+                            ),
+                          ),
+                        if (onDeleteTap != null) const SizedBox(width: 30),
+                      ],
+                    ),
+                    if (entry.title.isNotEmpty) ...[
+                      const SizedBox(height: 5),
+                      Text(
+                        entry.title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: p.inkMuted,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
+                          color: p.ink,
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
-                    ),
-                    if (hasImage)
-                      Padding(
-                        padding: const EdgeInsetsDirectional.only(start: 6),
-                        child: Icon(
-                          Icons.image_outlined,
-                          size: 14,
+                    ],
+                    if (snippet.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        snippet,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
                           color: p.inkMuted,
+                          fontSize: 13,
+                          height: 1.5,
                         ),
                       ),
-                    if (hasVideo)
-                      Padding(
-                        padding: const EdgeInsetsDirectional.only(start: 5),
-                        child: Icon(
-                          Icons.videocam_outlined,
-                          size: 15,
-                          color: p.inkMuted,
-                        ),
-                      ),
-                    if (hasAudio)
-                      Padding(
-                        padding: const EdgeInsetsDirectional.only(start: 5),
-                        child: Icon(
-                          Icons.graphic_eq_rounded,
-                          size: 14,
-                          color: p.inkMuted,
-                        ),
-                      ),
-                    const SizedBox(width: 4),
+                    ],
+                    if (isDesktopGrid) const Spacer(),
+                    if (tagsWidget != null) ...[
+                      SizedBox(height: isDesktopGrid ? 6 : 8),
+                      tagsWidget,
+                    ],
                   ],
                 ),
-                if (entry.title.isNotEmpty) ...[
-                  const SizedBox(height: 5),
-                  Text(
-                    entry.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: p.ink,
-                      fontSize: 15.5,
-                      fontWeight: FontWeight.w700,
+              ),
+            ],
+          ),
+        ),
+        if (onDeleteTap != null)
+          PositionedDirectional(
+            top: 6,
+            end: 6,
+            child: Tooltip(
+              message: l.deleteDayTooltip,
+              child: Material(
+                type: MaterialType.transparency,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: onDeleteTap,
+                  child: Padding(
+                    padding: const EdgeInsets.all(6),
+                    child: Icon(
+                      CupertinoIcons.trash,
+                      size: 16,
+                      color: p.danger.withValues(alpha: 0.85),
                     ),
                   ),
-                ],
-                if (snippet.isNotEmpty) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    snippet,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: p.inkMuted,
-                      fontSize: 13,
-                      height: 1.5,
-                    ),
-                  ),
-                ],
-                if (entry.tags.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 4,
-                    children: [
-                      for (final tag in entry.tags)
-                        Builder(
-                          builder: (_) {
-                            final isSelected = activeTagFilter == tag;
-                            return LiquidSpringInteraction(
-                              onTap: () => onTagTap(tag),
-                              borderRadius: BorderRadius.circular(8),
-                              maxDragOffset: 2.0,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 3,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: p.accent.withValues(
-                                    alpha: isSelected ? 0.26 : 0.14,
-                                  ),
-                                  borderRadius: BorderRadius.circular(8),
-                                  border: isSelected
-                                      ? Border.all(
-                                          color: p.accent,
-                                          width: 1.0,
-                                        )
-                                      : null,
-                                ),
-                                child: Text(
-                                  '#$tag',
-                                  style: TextStyle(
-                                    color: p.accent,
-                                    fontSize: 11.5,
-                                    fontWeight: isSelected
-                                        ? FontWeight.w700
-                                        : FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                    ],
-                  ),
-                ],
-              ],
+                ),
+              ),
             ),
           ),
-        ],
+      ],
+    );
+  }
+
+  Widget _buildTagChip(DiaryPalette p, String tag) {
+    final isSelected = activeTagFilter == tag;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: LiquidSpringInteraction(
+        onTap: () => onTagTap(tag),
+        borderRadius: BorderRadius.circular(8),
+        maxDragOffset: 2.0,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          decoration: BoxDecoration(
+            color: p.accent.withValues(alpha: isSelected ? 0.26 : 0.14),
+            borderRadius: BorderRadius.circular(8),
+            border: isSelected ? Border.all(color: p.accent, width: 1.0) : null,
+          ),
+          child: Text(
+            '#$tag',
+            style: TextStyle(
+              color: p.accent,
+              fontSize: 11.5,
+              fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+            ),
+          ),
+        ),
       ),
     );
   }

@@ -107,5 +107,22 @@
   "reminderChannelDesc": "یادآوری ساعت ۱۰ شب در صورت ثبت نکردن خاطره امروز",
   "reminderNotificationTitle": "شب‌نگار منتظر توئه",
   "reminderNotificationBody": "امروز هنوز چیزی ننوشتی! می‌خوای خاطرات امروز رو ثبت کنی؟",
-  "backupInvalidFile": "فایل انتخاب‌شده معتبر نیست. لطفاً فقط فایل بک‌آپ .shabnegar انتخاب کنید."
+  "backupInvalidFile": "فایل انتخاب‌شده معتبر نیست. لطفاً فقط فایل بک‌آپ .shabnegar انتخاب کنید.",
+  "downloadsOtherPlatformsTooltip": "دانلود برای سایر پلتفرم‌ها",
+  "downloadsSheetTitle": "دانلود برای سایر پلتفرم‌ها",
+  "downloadsSheetSubtitle": "انتشار رسمی از GitHub Releases",
+  "downloadsAndroidSubtitle": "نصاب مستقیم",
+  "downloadsLinuxSubtitle": "نصاب اوبونتو / دبیان",
+  "downloadsWindowsSubtitle": "نصاب استاندارد",
+  "downloadsCurrentDevice": "دستگاه فعلی",
+  "downloadsCopyLink": "کپی لینک",
+  "downloadsLinkCopied": "لینک دانلود کپی شد",
+  "searchEntriesHint": "جستجو در خاطرات...",
+  "searchNoResults": "یادداشتی مطابق جستجو پیدا نشد",
+  "todayCardOpen": "ادامه یادداشت امروز",
+  "todayCardWrite": "نوشتن خاطره امروز",
+  "monthlyMoodTitle": "حال‌وهوای این ماه",
+  "monthlyMoodEmpty": "هنوز برای این ماه یادداشتی ثبت نشده.",
+  "tagsExploreAll": "مرور همه",
+  "downloadsGithubRepo": "سورس کد"
 }

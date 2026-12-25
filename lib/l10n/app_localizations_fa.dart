@@ -343,4 +343,55 @@ class AppLocalizationsFa extends AppLocalizations {
   @override
   String get backupInvalidFile =>
       'فایل انتخاب‌شده معتبر نیست. لطفاً فقط فایل بک‌آپ .shabnegar انتخاب کنید.';
+
+  @override
+  String get downloadsOtherPlatformsTooltip => 'دانلود برای سایر پلتفرم‌ها';
+
+  @override
+  String get downloadsSheetTitle => 'دانلود برای سایر پلتفرم‌ها';
+
+  @override
+  String get downloadsSheetSubtitle => 'انتشار رسمی از GitHub Releases';
+
+  @override
+  String get downloadsAndroidSubtitle => 'نصاب مستقیم';
+
+  @override
+  String get downloadsLinuxSubtitle => 'نصاب اوبونتو / دبیان';
+
+  @override
+  String get downloadsWindowsSubtitle => 'نصاب استاندارد';
+
+  @override
+  String get downloadsCurrentDevice => 'دستگاه فعلی';
+
+  @override
+  String get downloadsCopyLink => 'کپی لینک';
+
+  @override
+  String get downloadsLinkCopied => 'لینک دانلود کپی شد';
+
+  @override
+  String get searchEntriesHint => 'جستجو در خاطرات...';
+
+  @override
+  String get searchNoResults => 'یادداشتی مطابق جستجو پیدا نشد';
+
+  @override
+  String get todayCardOpen => 'ادامه یادداشت امروز';
+
+  @override
+  String get todayCardWrite => 'نوشتن خاطره امروز';
+
+  @override
+  String get monthlyMoodTitle => 'حال‌وهوای این ماه';
+
+  @override
+  String get monthlyMoodEmpty => 'هنوز برای این ماه یادداشتی ثبت نشده.';
+
+  @override
+  String get tagsExploreAll => 'مرور همه';
+
+  @override
+  String get downloadsGithubRepo => 'سورس کد';
 }

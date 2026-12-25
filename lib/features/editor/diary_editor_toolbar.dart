@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_quill/flutter_quill.dart' as quill;
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import '../../core/theme/diary_palette.dart';
+import '../../core/widgets/diary_silky_scroll.dart';
 import '../../core/widgets/liquid_glass_surface.dart';
 import '../../core/widgets/liquid_spring_interaction.dart';
 import '../../l10n/l10n_extension.dart';
@@ -84,7 +85,6 @@ class _DiaryEditorToolbarState extends State<DiaryEditorToolbar> {
     super.dispose();
   }
 
-  // Only rebuild the 22 toolbar buttons when an actual toggle/style changed.
   void _onSelectionChanged() {
     if (!mounted) return;
     final next = _styleSignature();
@@ -139,7 +139,8 @@ class _DiaryEditorToolbarState extends State<DiaryEditorToolbar> {
     _ensureValidSelection();
     final c = widget.controller;
     final current = c.getSelectionStyle().attributes['header']?.value;
-    final isCurrent = current == level ||
+    final isCurrent =
+        current == level ||
         (current is String && int.tryParse(current) == level);
     if (isCurrent) {
       c.formatSelection(quill.Attribute.clone(quill.Attribute.header, null));
@@ -156,14 +157,14 @@ class _DiaryEditorToolbarState extends State<DiaryEditorToolbar> {
     _ensureValidSelection();
     final selected =
         await showLiquidGlassModalSheet<({String? hex, bool reset})>(
-      context: context,
-      morphFrom: morphAnchor,
-      detents: const {GlassSheetDetent.fitted},
-      builder: (_) => _GlassColorPickerSheetBody(
-        hexOptions: _paletteHexColors,
-        activeHex: DiaryColorUtils.normalizeHex(currentHex),
-      ),
-    );
+          context: context,
+          morphFrom: morphAnchor,
+          detents: const {GlassSheetDetent.fitted},
+          builder: (_) => _GlassColorPickerSheetBody(
+            hexOptions: _paletteHexColors,
+            activeHex: DiaryColorUtils.normalizeHex(currentHex),
+          ),
+        );
 
     if (selected == null || !mounted) {
       _restoreFocus();
@@ -183,11 +184,11 @@ class _DiaryEditorToolbarState extends State<DiaryEditorToolbar> {
     _ensureValidSelection();
     final result =
         await showLiquidGlassModalSheet<({String type, String body})>(
-      context: context,
-      morphFrom: morphAnchor,
-      detents: const {GlassSheetDetent.fitted},
-      builder: (_) => const DiaryAlertSheetBody(),
-    );
+          context: context,
+          morphFrom: morphAnchor,
+          detents: const {GlassSheetDetent.fitted},
+          builder: (_) => const DiaryAlertSheetBody(),
+        );
     if (result == null || !mounted) return;
     DiaryRichEditor.insertAlertEmbed(
       widget.controller,
@@ -207,16 +208,18 @@ class _DiaryEditorToolbarState extends State<DiaryEditorToolbar> {
     final existingUrl =
         c.getSelectionStyle().attributes['link']?.value?.toString() ?? '';
 
-    final result = await showLiquidGlassModalSheet<
-        ({String text, String url, bool remove})>(
-      context: context,
-      morphFrom: morphAnchor,
-      detents: const {GlassSheetDetent.fitted},
-      builder: (_) => _GlassLinkSheetBody(
-        initialText: selectedText,
-        initialUrl: existingUrl,
-      ),
-    );
+    final result =
+        await showLiquidGlassModalSheet<
+          ({String text, String url, bool remove})
+        >(
+          context: context,
+          morphFrom: morphAnchor,
+          detents: const {GlassSheetDetent.fitted},
+          builder: (_) => _GlassLinkSheetBody(
+            initialText: selectedText,
+            initialUrl: existingUrl,
+          ),
+        );
 
     if (result == null) {
       _restoreFocus();
@@ -235,7 +238,8 @@ class _DiaryEditorToolbarState extends State<DiaryEditorToolbar> {
       return;
     }
 
-    final formattedUrl = (rawUrl.startsWith('http://') ||
+    final formattedUrl =
+        (rawUrl.startsWith('http://') ||
             rawUrl.startsWith('https://') ||
             rawUrl.startsWith('mailto:'))
         ? rawUrl
@@ -292,149 +296,152 @@ class _DiaryEditorToolbarState extends State<DiaryEditorToolbar> {
     final activeColorHex = styles.attributes['color']?.value?.toString();
     final activeColor = DiaryColorUtils.parseHex(activeColorHex);
 
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      physics: const BouncingScrollPhysics(
-        parent: AlwaysScrollableScrollPhysics(),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _FormatButton(
-            icon: Icons.undo_rounded,
-            tooltip: l.toolbarUndo,
-            enabled: c.hasUndo,
-            onTap: () {
-              c.undo();
-              _restoreFocus();
-            },
-          ),
-          _FormatButton(
-            icon: Icons.redo_rounded,
-            tooltip: l.toolbarRedo,
-            enabled: c.hasRedo,
-            onTap: () {
-              c.redo();
-              _restoreFocus();
-            },
-          ),
-          _ToolbarSeparator(color: p.divider),
-          _FormatButton(
-            icon: Icons.format_bold_rounded,
-            tooltip: l.toolbarBold,
-            selected: styles.containsKey('bold'),
-            onTap: () => _toggle(quill.Attribute.bold),
-          ),
-          _FormatButton(
-            icon: Icons.format_italic_rounded,
-            tooltip: l.toolbarItalic,
-            selected: styles.containsKey('italic'),
-            onTap: () => _toggle(quill.Attribute.italic),
-          ),
-          _FormatButton(
-            icon: Icons.format_underlined_rounded,
-            tooltip: l.toolbarUnderline,
-            selected: styles.containsKey('underline'),
-            onTap: () => _toggle(quill.Attribute.underline),
-          ),
-          GlassMorphTrigger(
-            builder: (_, anchor) => _ColorFormatButton(
-              tooltip: l.toolbarTextColor,
-              activeColor: activeColor,
-              onTap: () => _openColorPickerSheet(activeColorHex, anchor),
+    // No vertical parent inside the floating top header, so mouse wheel,
+    // Shift+wheel, trackpad, and click-and-drag all scroll horizontally smoothly.
+    return DiarySilkyScroll.horizontal(
+      builder: (ctx, controller, physics, _) => SingleChildScrollView(
+        controller: controller,
+        physics: physics,
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _FormatButton(
+              icon: Icons.undo_rounded,
+              tooltip: l.toolbarUndo,
+              enabled: c.hasUndo,
+              onTap: () {
+                c.undo();
+                _restoreFocus();
+              },
             ),
-          ),
-          _FormatButton(
-            icon: Icons.format_strikethrough_rounded,
-            tooltip: l.toolbarStrikethrough,
-            selected: styles.containsKey('strike'),
-            onTap: () => _toggle(quill.Attribute.strikeThrough),
-          ),
-          _ToolbarSeparator(color: p.divider),
-          _FormatButton(
-            icon: Icons.horizontal_rule_rounded,
-            tooltip: l.toolbarInsertDivider,
-            onTap: () {
-              widget.onInsertDivider();
-              _restoreFocus();
-            },
-          ),
-          _FormatButton(
-            icon: Icons.checklist_rounded,
-            tooltip: l.toolbarChecklist,
-            selected: listVal == 'checked' || listVal == 'unchecked',
-            onTap: () => _toggle(quill.Attribute.unchecked),
-          ),
-          _FormatButton(
-            icon: Icons.format_list_bulleted_rounded,
-            tooltip: l.toolbarBulletList,
-            selected: listVal == 'bullet',
-            onTap: () => _toggle(quill.Attribute.ul),
-          ),
-          _FormatButton(
-            icon: Icons.format_list_numbered_rounded,
-            tooltip: l.toolbarNumberedList,
-            selected: listVal == 'ordered',
-            onTap: () => _toggle(quill.Attribute.ol),
-          ),
-          _ToolbarSeparator(color: p.divider),
-          _FormatButton(
-            label: 'H1',
-            selected: headerLevel == 1,
-            onTap: () => _toggleHeader(1),
-          ),
-          _FormatButton(
-            label: 'H2',
-            selected: headerLevel == 2,
-            onTap: () => _toggleHeader(2),
-          ),
-          _FormatButton(
-            label: 'H3',
-            selected: headerLevel == 3,
-            onTap: () => _toggleHeader(3),
-          ),
-          _ToolbarSeparator(color: p.divider),
-          GlassMorphTrigger(
-            builder: (_, anchor) => _FormatButton(
-              icon: Icons.notification_important_outlined,
-              tooltip: l.toolbarGithubAlert,
-              onTap: () => _openGithubAlertSheet(anchor),
+            _FormatButton(
+              icon: Icons.redo_rounded,
+              tooltip: l.toolbarRedo,
+              enabled: c.hasRedo,
+              onTap: () {
+                c.redo();
+                _restoreFocus();
+              },
             ),
-          ),
-          _FormatButton(
-            icon: Icons.format_quote_rounded,
-            tooltip: l.toolbarBlockquote,
-            selected: styles.containsKey('blockquote'),
-            onTap: () => _toggle(quill.Attribute.blockQuote),
-          ),
-          GlassMorphTrigger(
-            builder: (_, anchor) => _FormatButton(
-              icon: Icons.link_rounded,
-              tooltip: l.toolbarInsertLink,
-              selected: styles.containsKey('link'),
-              onTap: () => _openLinkSheet(anchor),
+            _ToolbarSeparator(color: p.divider),
+            _FormatButton(
+              icon: Icons.format_bold_rounded,
+              tooltip: l.toolbarBold,
+              selected: styles.containsKey('bold'),
+              onTap: () => _toggle(quill.Attribute.bold),
             ),
-          ),
-          _ToolbarSeparator(color: p.divider),
-          _FormatButton(
-            icon: Icons.format_align_right_rounded,
-            tooltip: l.toolbarAlignRight,
-            selected: physicalAlign == 'right',
-            onTap: () => _togglePhysicalAlign('right'),
-          ),
-          _FormatButton(
-            icon: Icons.format_align_center_rounded,
-            tooltip: l.toolbarAlignCenter,
-            selected: physicalAlign == 'center',
-            onTap: () => _togglePhysicalAlign('center'),
-          ),
-          _FormatButton(
-            icon: Icons.format_align_left_rounded,
-            tooltip: l.toolbarAlignLeft,
-            selected: physicalAlign == 'left',
-            onTap: () => _togglePhysicalAlign('left'),
-          ),
-        ],
+            _FormatButton(
+              icon: Icons.format_italic_rounded,
+              tooltip: l.toolbarItalic,
+              selected: styles.containsKey('italic'),
+              onTap: () => _toggle(quill.Attribute.italic),
+            ),
+            _FormatButton(
+              icon: Icons.format_underlined_rounded,
+              tooltip: l.toolbarUnderline,
+              selected: styles.containsKey('underline'),
+              onTap: () => _toggle(quill.Attribute.underline),
+            ),
+            GlassMorphTrigger(
+              builder: (_, anchor) => _ColorFormatButton(
+                tooltip: l.toolbarTextColor,
+                activeColor: activeColor,
+                onTap: () => _openColorPickerSheet(activeColorHex, anchor),
+              ),
+            ),
+            _FormatButton(
+              icon: Icons.format_strikethrough_rounded,
+              tooltip: l.toolbarStrikethrough,
+              selected: styles.containsKey('strike'),
+              onTap: () => _toggle(quill.Attribute.strikeThrough),
+            ),
+            _ToolbarSeparator(color: p.divider),
+            _FormatButton(
+              icon: Icons.horizontal_rule_rounded,
+              tooltip: l.toolbarInsertDivider,
+              onTap: () {
+                widget.onInsertDivider();
+                _restoreFocus();
+              },
+            ),
+            _FormatButton(
+              icon: Icons.checklist_rounded,
+              tooltip: l.toolbarChecklist,
+              selected: listVal == 'checked' || listVal == 'unchecked',
+              onTap: () => _toggle(quill.Attribute.unchecked),
+            ),
+            _FormatButton(
+              icon: Icons.format_list_bulleted_rounded,
+              tooltip: l.toolbarBulletList,
+              selected: listVal == 'bullet',
+              onTap: () => _toggle(quill.Attribute.ul),
+            ),
+            _FormatButton(
+              icon: Icons.format_list_numbered_rounded,
+              tooltip: l.toolbarNumberedList,
+              selected: listVal == 'ordered',
+              onTap: () => _toggle(quill.Attribute.ol),
+            ),
+            _ToolbarSeparator(color: p.divider),
+            _FormatButton(
+              label: 'H1',
+              selected: headerLevel == 1,
+              onTap: () => _toggleHeader(1),
+            ),
+            _FormatButton(
+              label: 'H2',
+              selected: headerLevel == 2,
+              onTap: () => _toggleHeader(2),
+            ),
+            _FormatButton(
+              label: 'H3',
+              selected: headerLevel == 3,
+              onTap: () => _toggleHeader(3),
+            ),
+            _ToolbarSeparator(color: p.divider),
+            GlassMorphTrigger(
+              builder: (_, anchor) => _FormatButton(
+                icon: Icons.notification_important_outlined,
+                tooltip: l.toolbarGithubAlert,
+                onTap: () => _openGithubAlertSheet(anchor),
+              ),
+            ),
+            _FormatButton(
+              icon: Icons.format_quote_rounded,
+              tooltip: l.toolbarBlockquote,
+              selected: styles.containsKey('blockquote'),
+              onTap: () => _toggle(quill.Attribute.blockQuote),
+            ),
+            GlassMorphTrigger(
+              builder: (_, anchor) => _FormatButton(
+                icon: Icons.link_rounded,
+                tooltip: l.toolbarInsertLink,
+                selected: styles.containsKey('link'),
+                onTap: () => _openLinkSheet(anchor),
+              ),
+            ),
+            _ToolbarSeparator(color: p.divider),
+            _FormatButton(
+              icon: Icons.format_align_right_rounded,
+              tooltip: l.toolbarAlignRight,
+              selected: physicalAlign == 'right',
+              onTap: () => _togglePhysicalAlign('right'),
+            ),
+            _FormatButton(
+              icon: Icons.format_align_center_rounded,
+              tooltip: l.toolbarAlignCenter,
+              selected: physicalAlign == 'center',
+              onTap: () => _togglePhysicalAlign('center'),
+            ),
+            _FormatButton(
+              icon: Icons.format_align_left_rounded,
+              tooltip: l.toolbarAlignLeft,
+              selected: physicalAlign == 'left',
+              onTap: () => _togglePhysicalAlign('left'),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -558,17 +565,15 @@ class _GlassColorPickerSheetBody extends StatelessWidget {
                   _ColorSwatchCircle(
                     color: DiaryColorUtils.parseHex(hex)!,
                     selected: activeHex == hex,
-                    onTap: () => Navigator.of(context).pop(
-                      (hex: hex, reset: false),
-                    ),
+                    onTap: () =>
+                        Navigator.of(context).pop((hex: hex, reset: false)),
                   ),
               ],
             ),
             const SizedBox(height: 18),
             TextButton.icon(
-              onPressed: () => Navigator.of(context).pop(
-                (hex: null, reset: true),
-              ),
+              onPressed: () =>
+                  Navigator.of(context).pop((hex: null, reset: true)),
               icon: Icon(
                 Icons.format_color_reset_rounded,
                 size: 18,
@@ -613,8 +618,9 @@ class _ColorSwatchCircle extends StatelessWidget {
           shape: BoxShape.circle,
           color: color,
           border: Border.all(
-            color:
-                selected ? Colors.white : Colors.white.withValues(alpha: 0.45),
+            color: selected
+                ? Colors.white
+                : Colors.white.withValues(alpha: 0.45),
             width: selected ? 3.0 : 1.2,
           ),
           boxShadow: [
@@ -779,8 +785,11 @@ class _GlassLinkSheetBodyState extends State<_GlassLinkSheetBody> {
                   ),
                   IconButton(
                     onPressed: () => Navigator.of(context).pop(),
-                    icon:
-                        Icon(Icons.close_rounded, color: p.inkMuted, size: 20),
+                    icon: Icon(
+                      Icons.close_rounded,
+                      color: p.inkMuted,
+                      size: 20,
+                    ),
                   ),
                 ],
               ),
@@ -814,9 +823,9 @@ class _GlassLinkSheetBodyState extends State<_GlassLinkSheetBody> {
                 children: [
                   if (widget.initialUrl.isNotEmpty) ...[
                     TextButton(
-                      onPressed: () => Navigator.of(context).pop(
-                        (text: '', url: '', remove: true),
-                      ),
+                      onPressed: () => Navigator.of(
+                        context,
+                      ).pop((text: '', url: '', remove: true)),
                       child: Text(
                         l.linkRemove,
                         style: TextStyle(color: p.danger),
@@ -830,9 +839,11 @@ class _GlassLinkSheetBodyState extends State<_GlassLinkSheetBody> {
                   ),
                   const SizedBox(width: 8),
                   FilledButton(
-                    onPressed: () => Navigator.of(context).pop(
-                      (text: _textCtrl.text, url: _urlCtrl.text, remove: false),
-                    ),
+                    onPressed: () => Navigator.of(context).pop((
+                      text: _textCtrl.text,
+                      url: _urlCtrl.text,
+                      remove: false,
+                    )),
                     child: Text(l.linkApply),
                   ),
                 ],

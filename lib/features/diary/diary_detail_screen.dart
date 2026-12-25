@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 import 'dart:ui' as ui;
 import 'package:animated_theme_switcher/animated_theme_switcher.dart';
 import 'package:flutter/cupertino.dart';
@@ -12,6 +13,7 @@ import '../../core/theme/diary_palette.dart';
 import '../../core/theme/glass_theme.dart';
 import '../../core/utils/jalali_calendar_helper.dart';
 import '../../core/widgets/ambient_glass_backdrop.dart';
+import '../../core/widgets/diary_silky_scroll.dart';
 import '../../core/widgets/liquid_glass_surface.dart';
 import '../../core/widgets/liquid_scroll_edge_fade.dart';
 import '../../core/widgets/liquid_spring_interaction.dart';
@@ -209,7 +211,6 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen>
     final viewportHeight = viewportBox.size.height;
 
     final visibleTop = viewportTop + topInset + 120.0;
-// Keeps caret cleanly above the floating bottom media dock (~66px) & edge fade.
     final visibleBottom = viewportTop + viewportHeight - (bottomInset + 92.0);
     if (visibleBottom <= visibleTop + 40.0) return;
 
@@ -236,8 +237,10 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen>
         (editorTopGlobal + caretYInCard + 36.0) - appliedShift;
 
     if (projCaretBottom > visibleBottom) {
-      target =
-          (target + (projCaretBottom - visibleBottom)).clamp(0.0, maxScroll);
+      target = (target + (projCaretBottom - visibleBottom)).clamp(
+        0.0,
+        maxScroll,
+      );
     } else if (projCaretTop < visibleTop) {
       target = (target - (visibleTop - projCaretTop)).clamp(0.0, maxScroll);
     }
@@ -310,8 +313,10 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen>
             break;
           }
           if (data[i] == '\n') {
-            final wrapped =
-                (currentLineChars / charsPerLine).ceil().clamp(1, 20);
+            final wrapped = (currentLineChars / charsPerLine).ceil().clamp(
+              1,
+              20,
+            );
             final h = headerLvl != null ? segLineHeight : currentLineHeight;
             contentY += wrapped * h + 6.0;
             currentLineChars = 0;
@@ -349,7 +354,6 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen>
     final activeWrapped = (currentLineChars / charsPerLine).ceil().clamp(1, 20);
     contentY += activeWrapped * currentLineHeight;
 
-// When document already outgrew minHeight (280 + ~95 chrome), bottom edge is real text.
     if (!sawTrailingNewline && actualCardHeight > 382.0) {
       return (actualCardHeight - 28.0).clamp(96.0, actualCardHeight);
     }
@@ -477,7 +481,8 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen>
     );
     final title = _titleController.text.trim();
 
-    final isCompletelyEmpty = title.isEmpty &&
+    final isCompletelyEmpty =
+        title.isEmpty &&
         markdown.isEmpty &&
         !_userChangedMood &&
         _selectedMood == DiaryMood.neutral &&
@@ -515,10 +520,7 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen>
   }
 
   Future<T?> _showFittedSheet<T>({required WidgetBuilder builder}) {
-    return showLiquidGlassModalSheet<T>(
-      context: context,
-      builder: builder,
-    );
+    return showLiquidGlassModalSheet<T>(context: context, builder: builder);
   }
 
   Future<void> _confirmAndDeleteDay() async {
@@ -544,8 +546,11 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen>
                       color: p.danger.withValues(alpha: 0.16),
                       shape: BoxShape.circle,
                     ),
-                    child:
-                        Icon(CupertinoIcons.trash, color: p.danger, size: 19),
+                    child: Icon(
+                      CupertinoIcons.trash,
+                      color: p.danger,
+                      size: 19,
+                    ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -730,6 +735,8 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen>
     }
 
     final l = context.l10n;
+    final isDesktop =
+        Platform.isLinux || Platform.isWindows || Platform.isMacOS;
     MediaAttachment? result;
 
     switch (type) {
@@ -740,10 +747,12 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen>
           vaultService: widget.vaultService,
         );
       case MediaType.image:
-        final src = await _pickCameraOrGallery(
-          cameraLabel: l.mediaCaptureCamera,
-          galleryLabel: l.mediaPickGallery,
-        );
+        final src = isDesktop
+            ? ImageSource.gallery
+            : await _pickCameraOrGallery(
+                cameraLabel: l.mediaCaptureCamera,
+                galleryLabel: l.mediaPickGallery,
+              );
         if (src != null) {
           result = await widget.vaultService.captureOrPickImage(
             entryDateKey: widget.dateKey,
@@ -751,10 +760,12 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen>
           );
         }
       case MediaType.video:
-        final src = await _pickCameraOrGallery(
-          cameraLabel: l.mediaRecordVideo,
-          galleryLabel: l.mediaPickGallery,
-        );
+        final src = isDesktop
+            ? ImageSource.gallery
+            : await _pickCameraOrGallery(
+                cameraLabel: l.mediaRecordVideo,
+                galleryLabel: l.mediaPickGallery,
+              );
         if (src != null) {
           result = await widget.vaultService.captureOrPickVideo(
             entryDateKey: widget.dateKey,
@@ -838,8 +849,9 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen>
       }
     }
 
-    final alreadyAdded =
-        _tags.any((t) => t.toLowerCase() == canonical.toLowerCase());
+    final alreadyAdded = _tags.any(
+      (t) => t.toLowerCase() == canonical.toLowerCase(),
+    );
     if (alreadyAdded) {
       _tagController.clear();
       return;
@@ -848,8 +860,9 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen>
     HapticFeedback.selectionClick();
     setState(() {
       _tags.add(canonical);
-      if (!_allKnownTags
-          .any((t) => t.toLowerCase() == canonical.toLowerCase())) {
+      if (!_allKnownTags.any(
+        (t) => t.toLowerCase() == canonical.toLowerCase(),
+      )) {
         _allKnownTags = [canonical, ..._allKnownTags];
       }
       _tagQuery = '';
@@ -863,10 +876,12 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen>
     final l = context.l10n;
     final topInset = MediaQuery.paddingOf(context).top;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final hPad = screenWidth > 860 ? (screenWidth - 820) / 2 : 16.0;
+    final headerPad = hPad > 16.0 ? hPad : 12.0;
+    final toolbarPad = hPad > 16.0 ? hPad : 14.0;
     final showEditingChrome = _isEditing && !_loading;
     final listTopPadding = topInset + (showEditingChrome ? 120 : 66);
-// Generous bottom clearance so the last lines always scroll cleanly above
-// the floating media dock & keyboard.
     final listBottomPadding = bottomInset + (showEditingChrome ? 132 : 32);
 
     return PopScope(
@@ -894,50 +909,51 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen>
                     controller: _pageSnapCtrl,
                     shrinkAfter: false,
                     onCompleted: () => Navigator.of(context).pop(true),
-                    child: ListView(
+                    child: DiarySilkyScroll.vertical(
                       controller: _listScrollController,
-                      physics: const BouncingScrollPhysics(
-                        parent: AlwaysScrollableScrollPhysics(),
-                      ),
-                      padding: EdgeInsets.fromLTRB(
-                        16,
-                        listTopPadding,
-                        16,
-                        listBottomPadding,
-                      ),
-                      children: [
-                        AnimatedSize(
-                          duration: const Duration(milliseconds: 280),
-                          curve: Curves.easeOutCubic,
-                          alignment: Alignment.topCenter,
-                          child: _isFocusMode
-                              ? const SizedBox.shrink()
-                              : Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    _buildMoodStrip(context, p),
-                                    const SizedBox(height: 12),
-                                    _buildTagsSection(context, p, l),
-                                    const SizedBox(height: 14),
-                                  ],
-                                ),
+                      builder: (ctx, controller, physics, _) => ListView(
+                        controller: controller,
+                        physics: physics,
+                        padding: EdgeInsets.fromLTRB(
+                          hPad,
+                          listTopPadding,
+                          hPad,
+                          listBottomPadding,
                         ),
-                        if (_isEditing)
-                          KeyedSubtree(
-                            key: _editorCardKey,
-                            child: DiaryRichEditor(
-                              titleController: _titleController,
-                              quillController: _quillController,
-                              editorFocusNode: _editorFocusNode,
-                              repository: widget.repository,
-                              vaultService: widget.vaultService,
-                              onReplaceMedia: (type) => _acquireMedia(type),
-                            ),
-                          )
-                        else
-                          _buildReaderCard(p, l),
-                      ],
+                        children: [
+                          AnimatedSize(
+                            duration: const Duration(milliseconds: 280),
+                            curve: Curves.easeOutCubic,
+                            alignment: Alignment.topCenter,
+                            child: _isFocusMode
+                                ? const SizedBox.shrink()
+                                : Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      _buildMoodStrip(context, p),
+                                      const SizedBox(height: 12),
+                                      _buildTagsSection(context, p, l),
+                                      const SizedBox(height: 14),
+                                    ],
+                                  ),
+                          ),
+                          if (_isEditing)
+                            KeyedSubtree(
+                              key: _editorCardKey,
+                              child: DiaryRichEditor(
+                                titleController: _titleController,
+                                quillController: _quillController,
+                                editorFocusNode: _editorFocusNode,
+                                repository: widget.repository,
+                                vaultService: widget.vaultService,
+                                onReplaceMedia: (type) => _acquireMedia(type),
+                              ),
+                            )
+                          else
+                            _buildReaderCard(p, l),
+                        ],
+                      ),
                     ),
                   ),
                 Positioned(
@@ -976,10 +992,15 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen>
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        _buildFixedHeader(context, p, l),
+                        _buildFixedHeader(context, p, l, headerPad),
                         if (showEditingChrome)
                           Padding(
-                            padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
+                            padding: EdgeInsets.fromLTRB(
+                              toolbarPad,
+                              8,
+                              toolbarPad,
+                              0,
+                            ),
                             child: LiquidGlassSurface(
                               borderRadius: 20,
                               padding: const EdgeInsets.symmetric(
@@ -991,8 +1012,8 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen>
                                 focusNode: _editorFocusNode,
                                 onInsertDivider: () =>
                                     DiaryRichEditor.insertDivider(
-                                  _quillController,
-                                ),
+                                      _quillController,
+                                    ),
                               ),
                             ),
                           ),
@@ -1015,9 +1036,14 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen>
     );
   }
 
-  Widget _buildFixedHeader(BuildContext context, DiaryPalette p, dynamic l) {
+  Widget _buildFixedHeader(
+    BuildContext context,
+    DiaryPalette p,
+    dynamic l,
+    double horizontalPadding,
+  ) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12),
+      padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
       child: Row(
         children: [
           if (!_isEditing) ...[
@@ -1033,10 +1059,7 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen>
           Expanded(
             child: LiquidGlassSurface(
               borderRadius: 22,
-              padding: const EdgeInsets.symmetric(
-                horizontal: 14,
-                vertical: 10,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               child: Text(
                 DiaryDateKey.formatReadable(
                   widget.dateKey,
@@ -1080,10 +1103,7 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen>
             LiquidGlassSurface(
               borderRadius: 22,
               tintOverride: p.accent,
-              padding: const EdgeInsets.symmetric(
-                horizontal: 13,
-                vertical: 10,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
               stretchOnTouch: true,
               inflateOnTouch: true,
               onTap: _finishEditing,
@@ -1112,45 +1132,46 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen>
   Widget _buildMoodStrip(BuildContext context, DiaryPalette p) {
     return SizedBox(
       height: 46,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        clipBehavior: Clip.none,
-        physics: const BouncingScrollPhysics(
-          parent: AlwaysScrollableScrollPhysics(),
-        ),
-        itemCount: DiaryMood.values.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 8),
-        itemBuilder: (_, idx) {
-          final mood = DiaryMood.values[idx];
-          final active = _selectedMood == mood;
-          return Builder(
-            builder: (chipCtx) => LiquidGlassSurface.card(
-              borderRadius: 18,
-              tintOverride: active ? mood.color : null,
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              stretchOnTouch: true,
-              onTap: () => _selectMood(mood, chipCtx),
-              child: Row(
-                children: [
-                  Icon(
-                    mood.icon,
-                    size: 17,
-                    color: mood.iconColorFor(p.isLight),
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    mood.localizedLabel(context),
-                    style: TextStyle(
-                      color: p.ink,
-                      fontSize: 12.5,
-                      fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+      child: DiarySilkyScroll.horizontal(
+        builder: (ctx, controller, physics, _) => ListView.separated(
+          controller: controller,
+          physics: physics,
+          scrollDirection: Axis.horizontal,
+          clipBehavior: Clip.none,
+          itemCount: DiaryMood.values.length,
+          separatorBuilder: (_, __) => const SizedBox(width: 8),
+          itemBuilder: (_, idx) {
+            final mood = DiaryMood.values[idx];
+            final active = _selectedMood == mood;
+            return Builder(
+              builder: (chipCtx) => LiquidGlassSurface.card(
+                borderRadius: 18,
+                tintOverride: active ? mood.color : null,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                stretchOnTouch: true,
+                onTap: () => _selectMood(mood, chipCtx),
+                child: Row(
+                  children: [
+                    Icon(
+                      mood.icon,
+                      size: 17,
+                      color: mood.iconColorFor(p.isLight),
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 6),
+                    Text(
+                      mood.localizedLabel(context),
+                      style: TextStyle(
+                        color: p.ink,
+                        fontSize: 12.5,
+                        fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          );
-        },
+            );
+          },
+        ),
       ),
     );
   }
@@ -1162,8 +1183,9 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen>
         ? DiaryDateKey.toPersianDigits('${_tags.length}/$_maxTagsPerDay')
         : '${_tags.length}/$_maxTagsPerDay';
 
-    final suggestions =
-        _isEditing ? _computeTagSuggestions() : const <String>[];
+    final suggestions = _isEditing
+        ? _computeTagSuggestions()
+        : const <String>[];
     final showSuggestions =
         _isEditing && canAddMoreTags && suggestions.isNotEmpty;
 
@@ -1189,8 +1211,10 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen>
             if (_isEditing && canAddMoreTags)
               LiquidGlassSurface.hero(
                 borderRadius: 15,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -1203,8 +1227,10 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen>
                         style: TextStyle(color: p.ink, fontSize: 13),
                         decoration: InputDecoration(
                           hintText: l.addTagHint,
-                          hintStyle:
-                              TextStyle(color: p.inkMuted, fontSize: 12.5),
+                          hintStyle: TextStyle(
+                            color: p.inkMuted,
+                            fontSize: 12.5,
+                          ),
                           isDense: true,
                           border: InputBorder.none,
                         ),
@@ -1218,8 +1244,11 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen>
                           color: p.accent.withValues(alpha: 0.16),
                           shape: BoxShape.circle,
                         ),
-                        child:
-                            Icon(Icons.add_rounded, size: 14, color: p.accent),
+                        child: Icon(
+                          Icons.add_rounded,
+                          size: 14,
+                          color: p.accent,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 6),
@@ -1238,8 +1267,10 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen>
               LiquidGlassSurface.hero(
                 borderRadius: 14,
                 tintOverride: p.accent,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -1272,68 +1303,84 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen>
                   padding: const EdgeInsets.only(top: 8),
                   child: SizedBox(
                     height: 32,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      clipBehavior: Clip.none,
-                      physics: const BouncingScrollPhysics(),
-                      itemCount: suggestions.length,
-                      separatorBuilder: (_, __) => const SizedBox(width: 6),
-                      itemBuilder: (_, idx) {
-                        final suggestion = suggestions[idx];
-                        final isMatchingQuery = _tagQuery.isNotEmpty;
-                        return LiquidSpringInteraction(
-                          onTap: () => _addTag(suggestion),
-                          borderRadius: BorderRadius.circular(12),
-                          inflateOnPress: true,
-                          scaleDelta: 0.06,
-                          maxDragOffset: 2.0,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 5,
-                            ),
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(12),
-                              color: isMatchingQuery
-                                  ? p.accent.withValues(
-                                      alpha: p.isLight ? 0.16 : 0.24,
-                                    )
-                                  : (p.isLight
-                                      ? Colors.white.withValues(alpha: 0.46)
-                                      : Colors.white.withValues(alpha: 0.07)),
-                              border: Border.all(
-                                color: isMatchingQuery
-                                    ? p.accent.withValues(alpha: 0.55)
-                                    : (p.isLight
-                                        ? Colors.white.withValues(alpha: 0.72)
-                                        : Colors.white.withValues(alpha: 0.15)),
-                              ),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.history_rounded,
-                                  size: 12.5,
-                                  color:
-                                      isMatchingQuery ? p.accent : p.inkMuted,
-                                ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  '#$suggestion',
-                                  style: TextStyle(
-                                    color: isMatchingQuery ? p.accent : p.ink,
-                                    fontSize: 11.5,
-                                    fontWeight: isMatchingQuery
-                                        ? FontWeight.w700
-                                        : FontWeight.w500,
+                    child: DiarySilkyScroll.horizontal(
+                      builder: (ctx, controller, physics, _) =>
+                          ListView.separated(
+                            controller: controller,
+                            physics: physics,
+                            scrollDirection: Axis.horizontal,
+                            clipBehavior: Clip.none,
+                            itemCount: suggestions.length,
+                            separatorBuilder: (_, __) =>
+                                const SizedBox(width: 6),
+                            itemBuilder: (_, idx) {
+                              final suggestion = suggestions[idx];
+                              final isMatchingQuery = _tagQuery.isNotEmpty;
+                              return LiquidSpringInteraction(
+                                onTap: () => _addTag(suggestion),
+                                borderRadius: BorderRadius.circular(12),
+                                inflateOnPress: true,
+                                scaleDelta: 0.06,
+                                maxDragOffset: 2.0,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(12),
+                                    color: isMatchingQuery
+                                        ? p.accent.withValues(
+                                            alpha: p.isLight ? 0.16 : 0.24,
+                                          )
+                                        : (p.isLight
+                                              ? Colors.white.withValues(
+                                                  alpha: 0.46,
+                                                )
+                                              : Colors.white.withValues(
+                                                  alpha: 0.07,
+                                                )),
+                                    border: Border.all(
+                                      color: isMatchingQuery
+                                          ? p.accent.withValues(alpha: 0.55)
+                                          : (p.isLight
+                                                ? Colors.white.withValues(
+                                                    alpha: 0.72,
+                                                  )
+                                                : Colors.white.withValues(
+                                                    alpha: 0.15,
+                                                  )),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.history_rounded,
+                                        size: 12.5,
+                                        color: isMatchingQuery
+                                            ? p.accent
+                                            : p.inkMuted,
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        '#$suggestion',
+                                        style: TextStyle(
+                                          color: isMatchingQuery
+                                              ? p.accent
+                                              : p.ink,
+                                          fontSize: 11.5,
+                                          fontWeight: isMatchingQuery
+                                              ? FontWeight.w700
+                                              : FontWeight.w500,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                              ],
-                            ),
+                              );
+                            },
                           ),
-                        );
-                      },
                     ),
                   ),
                 ),
@@ -1343,7 +1390,8 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen>
   }
 
   Widget _buildReaderCard(DiaryPalette p, dynamic l) {
-    final hasContent = _titleController.text.trim().isNotEmpty ||
+    final hasContent =
+        _titleController.text.trim().isNotEmpty ||
         _cachedMarkdown.trim().isNotEmpty;
 
     return LiquidGlassSurface.card(

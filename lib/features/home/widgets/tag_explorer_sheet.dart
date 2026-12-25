@@ -2,15 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import '../../../core/theme/diary_palette.dart';
 import '../../../core/utils/jalali_calendar_helper.dart';
+import '../../../core/widgets/diary_silky_scroll.dart';
 import '../../../core/widgets/liquid_glass_surface.dart';
 import '../../../core/widgets/liquid_spring_interaction.dart';
 import '../../../domain/models/diary_entry.dart';
 import '../../../domain/repositories/i_diary_repository.dart';
 import '../../../l10n/l10n_extension.dart';
 
-/// Liquid Glass bottom sheet that displays all tags (with instant live search
-/// when the user accumulates many tags across days) and lists every diary day
-/// matching the selected tag.
 class TagExplorerSheet extends StatefulWidget {
   final IDiaryRepository repository;
   final List<String> allTags;
@@ -56,7 +54,8 @@ class _TagExplorerSheetState extends State<TagExplorerSheet> {
   @override
   void initState() {
     super.initState();
-    _selectedTag = widget.initialSelectedTag ??
+    _selectedTag =
+        widget.initialSelectedTag ??
         (widget.allTags.isNotEmpty ? widget.allTags.first : null);
     _searchCtrl.addListener(_onSearchChanged);
     _loadEntriesForTag(_selectedTag);
@@ -187,12 +186,12 @@ class _TagExplorerSheetState extends State<TagExplorerSheet> {
                 ],
               ),
               const SizedBox(height: 12),
-
-// Show live tag search bar when the user has accumulated > 5 tags.
               if (widget.allTags.length > 5) ...[
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 2,
+                  ),
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(14),
                     color: p.isLight
@@ -214,8 +213,10 @@ class _TagExplorerSheetState extends State<TagExplorerSheet> {
                           style: TextStyle(color: p.ink, fontSize: 13.5),
                           decoration: InputDecoration(
                             hintText: l.addTagHint,
-                            hintStyle:
-                                TextStyle(color: p.inkMuted, fontSize: 13),
+                            hintStyle: TextStyle(
+                              color: p.inkMuted,
+                              fontSize: 13,
+                            ),
                             isDense: true,
                             border: InputBorder.none,
                           ),
@@ -235,79 +236,91 @@ class _TagExplorerSheetState extends State<TagExplorerSheet> {
                 ),
                 const SizedBox(height: 10),
               ],
-
               if (visibleTags.isNotEmpty) ...[
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxHeight: 112),
-                  child: SingleChildScrollView(
-                    physics: const BouncingScrollPhysics(),
-                    child: Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        for (final tag in visibleTags)
-                          Builder(
-                            builder: (_) {
-                              final active = tag == _selectedTag;
-                              return LiquidSpringInteraction(
-                                onTap: () {
-                                  if (_selectedTag == tag) return;
-                                  setState(() => _selectedTag = tag);
-                                  _loadEntriesForTag(tag);
-                                },
-                                borderRadius: BorderRadius.circular(14),
-                                inflateOnPress: true,
-                                scaleDelta: 0.06,
-                                maxDragOffset: 2.5,
-                                child: AnimatedContainer(
-                                  duration: const Duration(milliseconds: 180),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 7,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(14),
-                                    color: active
-                                        ? p.accent.withValues(
-                                            alpha: p.isLight ? 0.20 : 0.30,
-                                          )
-                                        : (p.isLight
-                                            ? Colors.white
-                                                .withValues(alpha: 0.50)
-                                            : Colors.white
-                                                .withValues(alpha: 0.08)),
-                                    border: Border.all(
-                                      color: active
-                                          ? p.accent
-                                          : (p.isLight
-                                              ? Colors.white
-                                                  .withValues(alpha: 0.75)
-                                              : Colors.white
-                                                  .withValues(alpha: 0.16)),
-                                      width: active ? 1.4 : 1.0,
-                                    ),
-                                  ),
-                                  child: Text(
-                                    '#$tag',
-                                    style: TextStyle(
-                                      color: active ? p.accent : p.ink,
-                                      fontSize: 13,
-                                      fontWeight: active
-                                          ? FontWeight.w700
-                                          : FontWeight.w500,
-                                    ),
-                                  ),
+                  child: DiarySilkyScroll.vertical(
+                    builder: (ctx, controller, physics, _) =>
+                        SingleChildScrollView(
+                          controller: controller,
+                          physics: physics,
+                          child: Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              for (final tag in visibleTags)
+                                Builder(
+                                  builder: (_) {
+                                    final active = tag == _selectedTag;
+                                    return LiquidSpringInteraction(
+                                      onTap: () {
+                                        if (_selectedTag == tag) return;
+                                        setState(() => _selectedTag = tag);
+                                        _loadEntriesForTag(tag);
+                                      },
+                                      borderRadius: BorderRadius.circular(14),
+                                      inflateOnPress: true,
+                                      scaleDelta: 0.06,
+                                      maxDragOffset: 2.5,
+                                      child: AnimatedContainer(
+                                        duration: const Duration(
+                                          milliseconds: 180,
+                                        ),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                          vertical: 7,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          borderRadius: BorderRadius.circular(
+                                            14,
+                                          ),
+                                          color: active
+                                              ? p.accent.withValues(
+                                                  alpha: p.isLight
+                                                      ? 0.20
+                                                      : 0.30,
+                                                )
+                                              : (p.isLight
+                                                    ? Colors.white.withValues(
+                                                        alpha: 0.50,
+                                                      )
+                                                    : Colors.white.withValues(
+                                                        alpha: 0.08,
+                                                      )),
+                                          border: Border.all(
+                                            color: active
+                                                ? p.accent
+                                                : (p.isLight
+                                                      ? Colors.white.withValues(
+                                                          alpha: 0.75,
+                                                        )
+                                                      : Colors.white.withValues(
+                                                          alpha: 0.16,
+                                                        )),
+                                            width: active ? 1.4 : 1.0,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          '#$tag',
+                                          style: TextStyle(
+                                            color: active ? p.accent : p.ink,
+                                            fontSize: 13,
+                                            fontWeight: active
+                                                ? FontWeight.w700
+                                                : FontWeight.w500,
+                                          ),
+                                        ),
+                                      ),
+                                    );
+                                  },
                                 ),
-                              );
-                            },
+                            ],
                           ),
-                      ],
-                    ),
+                        ),
                   ),
                 ),
                 const SizedBox(height: 14),
               ],
-
               ConstrainedBox(
                 constraints: BoxConstraints(maxHeight: maxListHeight),
                 child: _loading
@@ -316,113 +329,125 @@ class _TagExplorerSheetState extends State<TagExplorerSheet> {
                         child: Center(child: CircularProgressIndicator()),
                       )
                     : _matchingEntries.isEmpty
-                        ? Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 24),
-                            child: Text(
-                              l.dateJumpNoEntry,
-                              textAlign: TextAlign.center,
-                              style:
-                                  TextStyle(color: p.inkMuted, fontSize: 13.5),
-                            ),
-                          )
-                        : ListView.separated(
-                            shrinkWrap: true,
-                            physics: const BouncingScrollPhysics(),
-                            itemCount: _matchingEntries.length,
-                            separatorBuilder: (_, __) =>
-                                const SizedBox(height: 8),
-                            itemBuilder: (_, idx) {
-                              final entry = _matchingEntries[idx];
-                              final mood = entry.mood;
-                              final accent =
-                                  mood?.iconColorFor(p.isLight) ?? p.accent;
+                    ? Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 24),
+                        child: Text(
+                          l.dateJumpNoEntry,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: p.inkMuted, fontSize: 13.5),
+                        ),
+                      )
+                    : DiarySilkyScroll.vertical(
+                        builder: (ctx, controller, physics, _) =>
+                            ListView.separated(
+                              controller: controller,
+                              physics: physics,
+                              shrinkWrap: true,
+                              itemCount: _matchingEntries.length,
+                              separatorBuilder: (_, __) =>
+                                  const SizedBox(height: 8),
+                              itemBuilder: (_, idx) {
+                                final entry = _matchingEntries[idx];
+                                final mood = entry.mood;
+                                final accent =
+                                    mood?.iconColorFor(p.isLight) ?? p.accent;
 
-                              return LiquidSpringInteraction(
-                                onTap: () =>
-                                    Navigator.of(context).pop(entry.dateKey),
-                                borderRadius: BorderRadius.circular(18),
-                                inflateOnPress: false,
-                                scaleDelta: -0.02,
-                                maxDragOffset: 2.5,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                    vertical: 12,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(18),
-                                    color: p.isLight
-                                        ? Colors.white.withValues(alpha: 0.56)
-                                        : Colors.white.withValues(alpha: 0.08),
-                                    border: Border.all(
-                                      color: p.isLight
-                                          ? Colors.white.withValues(alpha: 0.78)
-                                          : Colors.white
-                                              .withValues(alpha: 0.15),
+                                return LiquidSpringInteraction(
+                                  onTap: () =>
+                                      Navigator.of(context).pop(entry.dateKey),
+                                  borderRadius: BorderRadius.circular(18),
+                                  inflateOnPress: false,
+                                  scaleDelta: -0.02,
+                                  maxDragOffset: 2.5,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                      vertical: 12,
                                     ),
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      Container(
-                                        width: 36,
-                                        height: 36,
-                                        decoration: BoxDecoration(
-                                          color: accent.withValues(alpha: 0.16),
-                                          borderRadius:
-                                              BorderRadius.circular(11),
-                                        ),
-                                        child: Icon(
-                                          mood?.icon ??
-                                              Icons.event_note_rounded,
-                                          color: accent,
-                                          size: 19,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 12),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              DiaryDateKey.formatReadable(
-                                                entry.dateKey,
-                                                isPersian: isPersian,
-                                              ),
-                                              style: TextStyle(
-                                                color: p.ink,
-                                                fontSize: 13.5,
-                                                fontWeight: FontWeight.w700,
-                                              ),
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(18),
+                                      color: p.isLight
+                                          ? Colors.white.withValues(alpha: 0.56)
+                                          : Colors.white.withValues(
+                                              alpha: 0.08,
                                             ),
-                                            if (entry.title
-                                                .trim()
-                                                .isNotEmpty) ...[
-                                              const SizedBox(height: 2),
+                                      border: Border.all(
+                                        color: p.isLight
+                                            ? Colors.white.withValues(
+                                                alpha: 0.78,
+                                              )
+                                            : Colors.white.withValues(
+                                                alpha: 0.15,
+                                              ),
+                                      ),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Container(
+                                          width: 36,
+                                          height: 36,
+                                          decoration: BoxDecoration(
+                                            color: accent.withValues(
+                                              alpha: 0.16,
+                                            ),
+                                            borderRadius: BorderRadius.circular(
+                                              11,
+                                            ),
+                                          ),
+                                          child: Icon(
+                                            mood?.icon ??
+                                                Icons.event_note_rounded,
+                                            color: accent,
+                                            size: 19,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
                                               Text(
-                                                entry.title.trim(),
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
+                                                DiaryDateKey.formatReadable(
+                                                  entry.dateKey,
+                                                  isPersian: isPersian,
+                                                ),
                                                 style: TextStyle(
-                                                  color: p.inkMuted,
-                                                  fontSize: 12.5,
+                                                  color: p.ink,
+                                                  fontSize: 13.5,
+                                                  fontWeight: FontWeight.w700,
                                                 ),
                                               ),
+                                              if (entry.title
+                                                  .trim()
+                                                  .isNotEmpty) ...[
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  entry.title.trim(),
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    color: p.inkMuted,
+                                                    fontSize: 12.5,
+                                                  ),
+                                                ),
+                                              ],
                                             ],
-                                          ],
+                                          ),
                                         ),
-                                      ),
-                                      Icon(
-                                        Icons.arrow_forward_ios_rounded,
-                                        size: 14,
-                                        color: p.inkMuted,
-                                      ),
-                                    ],
+                                        Icon(
+                                          Icons.arrow_forward_ios_rounded,
+                                          size: 14,
+                                          color: p.inkMuted,
+                                        ),
+                                      ],
+                                    ),
                                   ),
-                                ),
-                              );
-                            },
-                          ),
+                                );
+                              },
+                            ),
+                      ),
               ),
             ],
           ),

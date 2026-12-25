@@ -343,4 +343,55 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get backupInvalidFile =>
       'Invalid file. Please choose a .shabnegar backup file.';
+
+  @override
+  String get downloadsOtherPlatformsTooltip => 'Other platforms';
+
+  @override
+  String get downloadsSheetTitle => 'Get ShabNegar Elsewhere';
+
+  @override
+  String get downloadsSheetSubtitle => 'Official builds via GitHub Releases';
+
+  @override
+  String get downloadsAndroidSubtitle => 'Direct installer';
+
+  @override
+  String get downloadsLinuxSubtitle => 'Ubuntu / Debian installer';
+
+  @override
+  String get downloadsWindowsSubtitle => 'Windows installer';
+
+  @override
+  String get downloadsCurrentDevice => 'Current';
+
+  @override
+  String get downloadsCopyLink => 'Copy link';
+
+  @override
+  String get downloadsLinkCopied => 'Download link copied';
+
+  @override
+  String get searchEntriesHint => 'Search entries...';
+
+  @override
+  String get searchNoResults => 'No entries match your search';
+
+  @override
+  String get todayCardOpen => 'Open Today';
+
+  @override
+  String get todayCardWrite => 'Write Today';
+
+  @override
+  String get monthlyMoodTitle => 'This Month';
+
+  @override
+  String get monthlyMoodEmpty => 'No entries logged in this month yet.';
+
+  @override
+  String get tagsExploreAll => 'Explore';
+
+  @override
+  String get downloadsGithubRepo => 'Source Code';
 }

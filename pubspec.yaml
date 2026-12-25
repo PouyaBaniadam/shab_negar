@@ -1,10 +1,10 @@
 name: shab_negar
 description: Open-source, offline-first, secure local diary app.
 publish_to: 'none'
-version: 1.0.4+5
+version: 1.0.5+6
 
 environment:
-  sdk: '>=3.5.0 <4.0.0'
+  sdk: '>=3.12.0 <4.0.0'
 
 dependencies:
   flutter:
@@ -16,6 +16,7 @@ dependencies:
 
   # Local storage & backup
   sqflite: ^2.4.6
+  sqflite_common_ffi: ^2.4.8
   path: ^1.9.1
   path_provider: ^2.1.6
   archive: ^4.7.1
@@ -28,12 +29,19 @@ dependencies:
   flutter_markdown: ^0.7.4+3
   markdown: ^7.2.2
 
-  # Media capture, import & playback
+  # Media capture, import & playback (mobile + desktop Windows/Linux)
   image_picker: ^1.2.4
   file_picker: ^13.4.1
   record: ^7.2.0
   just_audio: ^0.9.42
+  just_audio_media_kit: ^2.1.0
   video_player: ^2.9.2
+  video_player_media_kit: ^2.0.0
+  media_kit_libs_linux: ^1.2.1
+  media_kit_libs_windows_video: ^1.0.11
+
+  # Smooth scrolling (mouse wheel, trackpad, touch)
+  silky_scroll: ^2.7.0
 
   flutter_quill: ^11.6.0
   liquid_glass_widgets: ^1.24.0
@@ -44,6 +52,7 @@ dependencies:
 
   flutter_native_splash: ^2.4.8
   thanos_snap_effect: ^0.0.9
+  url_launcher: ^6.3.1
 
 flutter_native_splash:
   color: "#0A0D16"

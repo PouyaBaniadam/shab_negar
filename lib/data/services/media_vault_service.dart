@@ -8,8 +8,9 @@ import '../../domain/repositories/i_diary_repository.dart';
 import '../../features/markdown/diary_media_syntax.dart';
 import '../local/database_helper.dart';
 
-/// Handles all binary media acquisition (camera, gallery, audio recorder/files)
-/// and stores immutable copies inside the private local vault with relative paths.
+/// Handles all binary media acquisition and stores immutable copies inside the
+/// local vault using portable POSIX relative paths (`media/image/<uuid>.jpg`)
+/// so `.shabnegar` backups move cleanly across Android, Windows, and Linux.
 class MediaVaultService {
   final DatabaseHelper _dbHelper;
   final IDiaryRepository _repository;
@@ -18,7 +19,6 @@ class MediaVaultService {
 
   MediaVaultService(this._dbHelper, this._repository);
 
-  /// Generates a clean, language-neutral timestamp title: "YYYY-MM-DD HH:mm:ss".
   static String formatTimestampTitle([DateTime? dateTime]) {
     final now = dateTime ?? DateTime.now();
     final y = now.year.toString().padLeft(4, '0');
@@ -30,8 +30,6 @@ class MediaVaultService {
     return '$y-$m-$d $hh:$mm:$ss';
   }
 
-  /// Replaces temporary cache prefixes (`scaled_`, `image_picker_`, UUIDs)
-  /// with a clean `YYYY-MM-DD HH:mm:ss` timestamp.
   static String resolveCleanTitle(String? rawFileName) {
     if (rawFileName == null || rawFileName.trim().isEmpty) {
       return formatTimestampTitle();
@@ -39,7 +37,8 @@ class MediaVaultService {
     final base = p.basenameWithoutExtension(rawFileName).trim();
     final lower = base.toLowerCase();
 
-    final isTempCacheName = lower.startsWith('scaled_') ||
+    final isTempCacheName =
+        lower.startsWith('scaled_') ||
         lower.startsWith('image_picker') ||
         lower.startsWith('rn_image_picker') ||
         lower.startsWith('trim.') ||
@@ -58,7 +57,12 @@ class MediaVaultService {
 
   Future<File> resolveFile(String relativePath) async {
     final vault = await _dbHelper.getVaultDirectory();
-    return File(p.join(vault.path, relativePath));
+    final segments = relativePath
+        .replaceAll('\\', '/')
+        .split('/')
+        .where((s) => s.isNotEmpty)
+        .toList();
+    return File(p.joinAll([vault.path, ...segments]));
   }
 
   Future<Directory> _mediaSubDir(MediaType type) async {
@@ -117,14 +121,13 @@ class MediaVaultService {
     );
   }
 
-  /// Generates a target vault path directly for the voice recorder.
   Future<({String id, String relativePath, String fullPath})>
-      prepareAudioRecordingTarget() async {
+  prepareAudioRecordingTarget() async {
     final id = _uuid.v4();
     final dir = await _mediaSubDir(MediaType.audio);
     final fileName = '$id.m4a';
     final fullPath = p.join(dir.path, fileName);
-    final relativePath = p.join('media', MediaType.audio.key, fileName);
+    final relativePath = p.posix.join('media', MediaType.audio.key, fileName);
     return (id: id, relativePath: relativePath, fullPath: fullPath);
   }
 
@@ -135,13 +138,14 @@ class MediaVaultService {
     required String title,
     int? durationMs,
   }) async {
-    final cleanTitle =
-        title.trim().isEmpty ? formatTimestampTitle() : title.trim();
+    final cleanTitle = title.trim().isEmpty
+        ? formatTimestampTitle()
+        : title.trim();
     final attachment = MediaAttachment(
       id: id,
       entryDateKey: entryDateKey,
       type: MediaType.audio,
-      relativePath: relativePath,
+      relativePath: relativePath.replaceAll('\\', '/'),
       title: cleanTitle,
       durationMs: durationMs,
       createdAt: DateTime.now(),
@@ -167,7 +171,7 @@ class MediaVaultService {
 
     await sourceFile.copy(destFile.path);
 
-    final relativePath = p.join('media', type.key, fileName);
+    final relativePath = p.posix.join('media', type.key, fileName);
     final resolvedTitle = (title == null || title.trim().isEmpty)
         ? formatTimestampTitle()
         : resolveCleanTitle(title);
@@ -192,14 +196,10 @@ class MediaVaultService {
         if (await file.exists()) {
           await file.delete();
         }
-      } catch (_) {
-        // Ignore already-missing files on disk.
-      }
+      } catch (_) {}
     }
   }
 
-  /// Removes any media files & DB rows belonging to [entryDateKey] that are
-  /// no longer referenced inside [markdownContent] (deleted or replaced).
   Future<void> cleanupUnusedMediaForEntry({
     required String entryDateKey,
     required String markdownContent,
@@ -208,8 +208,9 @@ class MediaVaultService {
     if (existing.isEmpty) return;
 
     final referencedIds = DiaryMediaToken.extractIds(markdownContent);
-    final orphans =
-        existing.where((att) => !referencedIds.contains(att.id)).toList();
+    final orphans = existing
+        .where((att) => !referencedIds.contains(att.id))
+        .toList();
 
     if (orphans.isEmpty) return;
 
@@ -217,7 +218,6 @@ class MediaVaultService {
     await _repository.deleteMediaByIds(orphans.map((e) => e.id).toList());
   }
 
-  /// Permanently deletes a diary day along with all its physical media files.
   Future<void> deleteEntryAndAllMedia(String dateKey) async {
     final attachments = await _repository.getMediaForEntry(dateKey);
     await _deletePhysicalFiles(attachments);
@@ -225,8 +225,8 @@ class MediaVaultService {
   }
 
   String _defaultExtension(MediaType type) => switch (type) {
-        MediaType.image => '.jpg',
-        MediaType.video => '.mp4',
-        MediaType.audio => '.m4a',
-      };
+    MediaType.image => '.jpg',
+    MediaType.video => '.mp4',
+    MediaType.audio => '.m4a',
+  };
 }

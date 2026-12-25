@@ -1,8 +1,15 @@
+import 'dart:io' show Platform;
 import 'package:animated_theme_switcher/animated_theme_switcher.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
-import 'package:flutter_quill/flutter_quill.dart' as quill;
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
+import 'package:flutter/services.dart'
+    show HardwareKeyboard, KeyDownEvent, KeyEvent, LogicalKeyboardKey;
 import 'package:flutter_native_splash/flutter_native_splash.dart';
+import 'package:flutter_quill/flutter_quill.dart' as quill;
+import 'package:just_audio_media_kit/just_audio_media_kit.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:video_player_media_kit/video_player_media_kit.dart';
 
 import 'core/theme/app_theme.dart';
 import 'core/widgets/ambient_glass_backdrop.dart';
@@ -20,6 +27,16 @@ import 'l10n/app_localizations.dart';
 class DiaryBouncingScrollBehavior extends MaterialScrollBehavior {
   const DiaryBouncingScrollBehavior();
 
+  // Enables click-and-drag scrolling with mouse on all vertical & horizontal lists.
+  @override
+  Set<PointerDeviceKind> get dragDevices => const {
+    PointerDeviceKind.touch,
+    PointerDeviceKind.mouse,
+    PointerDeviceKind.trackpad,
+    PointerDeviceKind.stylus,
+    PointerDeviceKind.unknown,
+  };
+
   @override
   ScrollPhysics getScrollPhysics(BuildContext context) {
     return const BouncingScrollPhysics();
@@ -27,8 +44,25 @@ class DiaryBouncingScrollBehavior extends MaterialScrollBehavior {
 }
 
 Future<void> main() async {
-  WidgetsBinding widgetsBinding = WidgetsFlutterBinding.ensureInitialized();
-  FlutterNativeSplash.preserve(widgetsBinding: widgetsBinding);
+  final widgetsBinding = WidgetsFlutterBinding.ensureInitialized();
+  final isMobile = Platform.isAndroid || Platform.isIOS;
+  if (isMobile) {
+    FlutterNativeSplash.preserve(widgetsBinding: widgetsBinding);
+  }
+
+  // Enable SQLite FFI + libmpv audio/video backends on Linux & Windows.
+  if (Platform.isWindows || Platform.isLinux) {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+    JustAudioMediaKit.ensureInitialized(linux: true, windows: true);
+    VideoPlayerMediaKit.ensureInitialized(
+      android: false,
+      iOS: false,
+      macOS: false,
+      windows: true,
+      linux: true,
+    );
+  }
 
   final prefsService = AppPreferencesService();
   await prefsService.load();
@@ -43,13 +77,14 @@ Future<void> main() async {
     LiquidGlassWidgets.initialize().catchError((_) {}),
     AmbientGlassBackdrop.preload().catchError((_) {}),
     SiriVoiceRecorderSheet.preload().catchError((_) {}),
-    ThanosSnapDeletable.preload()
-        .catchError((_) {}), // <--- Preloading Thanos shader
+    ThanosSnapDeletable.preload().catchError((_) {}),
     dbHelper.database.then((_) {}).catchError((_) {}),
     reminderService.initialize().catchError((_) {}),
   ]);
 
-  FlutterNativeSplash.remove();
+  if (isMobile) {
+    FlutterNativeSplash.remove();
+  }
 
   runApp(
     LiquidGlassWidgets.wrap(
@@ -87,6 +122,7 @@ class LocalDiaryApp extends StatefulWidget {
 
 class _LocalDiaryAppState extends State<LocalDiaryApp>
     with WidgetsBindingObserver {
+  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   late Locale _locale;
 
   @override
@@ -94,12 +130,27 @@ class _LocalDiaryAppState extends State<LocalDiaryApp>
     super.initState();
     _locale = widget.prefsService.locale;
     WidgetsBinding.instance.addObserver(this);
+    HardwareKeyboard.instance.addHandler(_handleHardwareKey);
   }
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_handleHardwareKey);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  // Global Escape handler: closes the topmost dialog/sheet/fullscreen viewer/page
+  // while respecting PopScope (e.g., auto-saving DiaryDetailScreen & locking recorder).
+  bool _handleHardwareKey(KeyEvent event) {
+    if (event is! KeyDownEvent ||
+        event.logicalKey != LogicalKeyboardKey.escape) {
+      return false;
+    }
+    final nav = _navigatorKey.currentState;
+    if (nav == null || !nav.canPop()) return false;
+    nav.maybePop();
+    return true;
   }
 
   @override
@@ -110,8 +161,9 @@ class _LocalDiaryAppState extends State<LocalDiaryApp>
   }
 
   Future<void> _toggleLocale() async {
-    final next =
-        _locale.languageCode == 'fa' ? const Locale('en') : const Locale('fa');
+    final next = _locale.languageCode == 'fa'
+        ? const Locale('en')
+        : const Locale('fa');
     setState(() => _locale = next);
     await widget.prefsService.setLocale(next);
     await widget.reminderService.syncDailyReminder();
@@ -124,6 +176,7 @@ class _LocalDiaryAppState extends State<LocalDiaryApp>
       duration: const Duration(milliseconds: 420),
       builder: (context, activeTheme) {
         return MaterialApp(
+          navigatorKey: _navigatorKey,
           debugShowCheckedModeBanner: false,
           scrollBehavior: const DiaryBouncingScrollBehavior(),
           theme: activeTheme,

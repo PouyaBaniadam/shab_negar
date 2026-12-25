@@ -1,51 +1,185 @@
-name: Build and Release Android APK
+name: Build and Release (Android, Linux, Windows)
 
 on:
   push:
     tags:
       - 'v*'
 
+permissions:
+  contents: write
+
 jobs:
-  build:
-    name: Build APK and Create Release
+  build-android:
+    name: Build Android APK
     runs-on: ubuntu-latest
-
     steps:
-      - name: ⬇️ Checkout code
-        uses: actions/checkout@v3
+      - name: Checkout code
+        uses: actions/checkout@v4
 
-      - name: ☕ Setup Java
-        uses: actions/setup-java@v3
+      - name: Setup Java
+        uses: actions/setup-java@v4
         with:
           distribution: 'zulu'
           java-version: '17'
 
-      - name: 🐦 Setup Flutter
+      - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
 
-      - name: 📦 Get Flutter dependencies
+      - name: Get Flutter dependencies
         run: flutter pub get
 
-      - name: 🔑 Decode Keystore
+      - name: Decode Keystore
         run: echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 --decode > android/app/upload-keystore.jks
 
-      - name: 📝 Create key.properties
+      - name: Create key.properties
         run: |
           echo "storePassword=${{ secrets.KEY_PASSWORD }}" > android/key.properties
           echo "keyPassword=${{ secrets.KEY_PASSWORD }}" >> android/key.properties
           echo "keyAlias=upload" >> android/key.properties
           echo "storeFile=upload-keystore.jks" >> android/key.properties
 
-      - name: 🚀 Build APK and Rename
+      - name: Build Android APK
         run: |
           flutter build apk --release
-          mv build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/shabnegar.apk
+          mv build/app/outputs/flutter-apk/app-release.apk shabnegar.apk
 
-      - name: 🎁 Create GitHub Release & Upload APK
-        uses: softprops/action-gh-release@v1
+      - name: Upload Android artifact
+        uses: actions/upload-artifact@v4
         with:
-          files: build/app/outputs/flutter-apk/shabnegar.apk
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          name: android-apk
+          path: shabnegar.apk
+
+  build-linux:
+    name: Build Linux (.deb + .tar.gz)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libmpv-dev mpv
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+
+      - name: Build Linux bundle
+        run: |
+          flutter config --enable-linux-desktop
+          flutter pub get
+          flutter build linux --release
+          tar -czf shabnegar-linux-x64.tar.gz -C build/linux/x64/release bundle
+
+      - name: Build Linux .deb installer
+        run: |
+          APP_VERSION=$(grep '^version:' pubspec.yaml | sed -E 's/version:[[:space:]]*([^+[:space:]]+).*/\1/')
+          APP_BIN=$(find build/linux/x64/release/bundle -maxdepth 1 -type f -executable -printf '%f\n' | head -n 1)
+
+          rm -rf deb_pkg
+          mkdir -p deb_pkg/DEBIAN
+          mkdir -p deb_pkg/opt/shabnegar
+          mkdir -p deb_pkg/usr/bin
+          mkdir -p deb_pkg/usr/share/applications
+          mkdir -p deb_pkg/usr/share/icons/hicolor/512x512/apps
+
+          cp -r build/linux/x64/release/bundle/* deb_pkg/opt/shabnegar/
+          chmod +x "deb_pkg/opt/shabnegar/$APP_BIN"
+          ln -sf "/opt/shabnegar/$APP_BIN" deb_pkg/usr/bin/shabnegar
+          cp assets/images/shab_negar_icon.png deb_pkg/usr/share/icons/hicolor/512x512/apps/shabnegar.png
+
+          cat > deb_pkg/DEBIAN/control <<EOF
+          Package: shabnegar
+          Version: $APP_VERSION
+          Section: utils
+          Priority: optional
+          Architecture: amd64
+          Maintainer: PouyaBaniadam
+          Depends: libgtk-3-0t64 | libgtk-3-0, libmpv2 | libmpv1, pulseaudio-utils, ffmpeg
+          Description: ShabNegar - Offline-first personal diary app
+           A privacy-first personal diary app with Liquid Glass UI,
+           local SQLite vault, rich Markdown editor, voice notes, and backups.
+          EOF
+
+          cat > deb_pkg/usr/share/applications/shabnegar.desktop <<EOF
+          [Desktop Entry]
+          Name=ShabNegar
+          Comment=Offline-first personal diary
+          Exec=/opt/shabnegar/$APP_BIN
+          Icon=shabnegar
+          Terminal=false
+          Type=Application
+          Categories=Office;Utility;
+          EOF
+
+          chmod 755 deb_pkg/DEBIAN
+          dpkg-deb --build --root-owner-group deb_pkg shabnegar-linux-x64.deb
+
+      - name: Upload Linux artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-packages
+          path: |
+            shabnegar-linux-x64.deb
+            shabnegar-linux-x64.tar.gz
+
+  build-windows:
+    name: Build Windows (setup.exe + .zip)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+
+      - name: Enable Windows desktop & build
+        run: |
+          flutter config --enable-windows-desktop
+          flutter pub get
+          flutter build windows --release
+
+      - name: Archive portable Windows zip
+        shell: pwsh
+        run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath shabnegar-windows-x64.zip
+
+      - name: Build Windows setup.exe installer (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+          $exe = Get-ChildItem -Path "build\windows\x64\runner\Release" -Filter "*.exe" | Select-Object -First 1 -ExpandProperty Name
+          $ver = (Select-String -Path "pubspec.yaml" -Pattern '^version:\s*([^\+\s]+)').Matches[0].Groups[1].Value
+          & $iscc "/DMyAppVersion=$ver" "/DMyAppExe=$exe" installer/windows/shabnegar.iss
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-packages
+          path: |
+            shabnegar-windows-setup.exe
+            shabnegar-windows-x64.zip
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [build-android, build-linux, build-windows]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Create GitHub Release & Upload Assets
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*

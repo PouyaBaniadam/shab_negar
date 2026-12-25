@@ -122,5 +122,22 @@
   "reminderChannelDesc": "10 PM reminder when today has no diary entry",
   "reminderNotificationTitle": "ShabNegar is waiting",
   "reminderNotificationBody": "You haven't written anything today. Want to record today's memories?",
-  "backupInvalidFile": "Invalid file. Please choose a .shabnegar backup file."
+  "backupInvalidFile": "Invalid file. Please choose a .shabnegar backup file.",
+  "downloadsOtherPlatformsTooltip": "Other platforms",
+  "downloadsSheetTitle": "Get ShabNegar Elsewhere",
+  "downloadsSheetSubtitle": "Official builds via GitHub Releases",
+  "downloadsAndroidSubtitle": "Direct installer",
+  "downloadsLinuxSubtitle": "Ubuntu / Debian installer",
+  "downloadsWindowsSubtitle": "Windows installer",
+  "downloadsCurrentDevice": "Current",
+  "downloadsCopyLink": "Copy link",
+  "downloadsLinkCopied": "Download link copied",
+  "searchEntriesHint": "Search entries...",
+  "searchNoResults": "No entries match your search",
+  "todayCardOpen": "Open Today",
+  "todayCardWrite": "Write Today",
+  "monthlyMoodTitle": "This Month",
+  "monthlyMoodEmpty": "No entries logged in this month yet.",
+  "tagsExploreAll": "Explore",
+  "downloadsGithubRepo": "Source Code"
 }
