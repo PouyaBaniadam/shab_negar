@@ -2,30 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 
-/// Physics-driven elastic touch wrapper delivering iOS 26/27 Liquid Glass feel:
-/// - True Hooke's-law `SpringSimulation` inflate/squash-and-stretch on press & release.
-/// - Rubber-banded micro-drag tracking with volume-preserving anisotropic jelly warp.
-/// - Live specular radial touch gleam centered directly under the pointer.
-/// - Passive `Listener` tracking so parent scroll views and `Dismissible` never conflict.
 class LiquidSpringInteraction extends StatefulWidget {
   final Widget child;
   final VoidCallback? onTap;
   final BorderRadius borderRadius;
-
-  /// Floating glass controls swell gently like lifted water droplets (`true`),
-  /// while large content cards cushion slightly inward (`false`).
   final bool inflateOnPress;
-
-  /// Maximum scale delta applied on press (positive swells, negative cushions).
   final double? scaleDelta;
-
-  /// Maximum rubber-band drag translation in logical pixels.
   final double maxDragOffset;
-
-  /// Enables soft tactile haptic feedback on activation.
   final bool enableHaptics;
-
-  /// Displays a luminous glass reflection tracking the touch coordinate.
   final bool enableSpecularGleam;
 
   const LiquidSpringInteraction({
@@ -65,30 +49,30 @@ class _LiquidSpringInteractionState extends State<LiquidSpringInteraction>
     damping: 14.0,
   );
 
-  late final AnimationController _pressCtrl;
-  late final AnimationController _dragXCtrl;
-  late final AnimationController _dragYCtrl;
-  late final Listenable _combinedMotion;
+  AnimationController? _pressCtrl;
+  AnimationController? _dragXCtrl;
+  AnimationController? _dragYCtrl;
+  Listenable? _combinedMotion;
 
   int? _activePointer;
   Offset _downGlobalPos = Offset.zero;
   Alignment _touchAlignment = Alignment.center;
   bool _isTracking = false;
 
-  @override
-  void initState() {
-    super.initState();
+  bool _ensureControllers() {
+    if (_combinedMotion != null) return false;
     _pressCtrl = AnimationController.unbounded(vsync: this, value: 0.0);
     _dragXCtrl = AnimationController.unbounded(vsync: this, value: 0.0);
     _dragYCtrl = AnimationController.unbounded(vsync: this, value: 0.0);
-    _combinedMotion = Listenable.merge([_pressCtrl, _dragXCtrl, _dragYCtrl]);
+    _combinedMotion = Listenable.merge([_pressCtrl!, _dragXCtrl!, _dragYCtrl!]);
+    return true;
   }
 
   @override
   void dispose() {
-    _pressCtrl.dispose();
-    _dragXCtrl.dispose();
-    _dragYCtrl.dispose();
+    _pressCtrl?.dispose();
+    _dragXCtrl?.dispose();
+    _dragYCtrl?.dispose();
     super.dispose();
   }
 
@@ -108,18 +92,23 @@ class _LiquidSpringInteractionState extends State<LiquidSpringInteraction>
   void _onPointerDown(PointerDownEvent event) {
     if (widget.onTap == null) return;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final createdNow = _ensureControllers();
     _activePointer = event.pointer;
     _downGlobalPos = event.position;
     _isTracking = true;
     _updateTouchAlignment(event.localPosition);
 
+    if (createdNow && mounted) {
+      setState(() {});
+    }
+
     if (reduceMotion) {
-      _pressCtrl.value = 1.0;
+      _pressCtrl!.value = 1.0;
       return;
     }
 
-    _pressCtrl.animateWith(
-      SpringSimulation(_pressSpring, _pressCtrl.value, 1.0, 0.0),
+    _pressCtrl!.animateWith(
+      SpringSimulation(_pressSpring, _pressCtrl!.value, 1.0, 0.0),
     );
   }
 
@@ -127,7 +116,6 @@ class _LiquidSpringInteractionState extends State<LiquidSpringInteraction>
     if (!_isTracking || event.pointer != _activePointer) return;
     final delta = event.position - _downGlobalPos;
 
-// Release gracefully when the pointer begins a parent scroll or swipe gesture.
     if (delta.distance > 22.0) {
       _release();
       return;
@@ -136,8 +124,8 @@ class _LiquidSpringInteractionState extends State<LiquidSpringInteraction>
     _updateTouchAlignment(event.localPosition);
     if (MediaQuery.disableAnimationsOf(context)) return;
 
-    _dragXCtrl.value = _rubberBand(delta.dx, widget.maxDragOffset);
-    _dragYCtrl.value = _rubberBand(delta.dy, widget.maxDragOffset);
+    _dragXCtrl?.value = _rubberBand(delta.dx, widget.maxDragOffset);
+    _dragYCtrl?.value = _rubberBand(delta.dy, widget.maxDragOffset);
   }
 
   void _release() {
@@ -146,34 +134,39 @@ class _LiquidSpringInteractionState extends State<LiquidSpringInteraction>
     _activePointer = null;
 
     if (!mounted) return;
+    final pressCtrl = _pressCtrl;
+    final dragXCtrl = _dragXCtrl;
+    final dragYCtrl = _dragYCtrl;
+    if (pressCtrl == null || dragXCtrl == null || dragYCtrl == null) return;
+
     if (MediaQuery.disableAnimationsOf(context)) {
-      _pressCtrl.value = 0.0;
-      _dragXCtrl.value = 0.0;
-      _dragYCtrl.value = 0.0;
+      pressCtrl.value = 0.0;
+      dragXCtrl.value = 0.0;
+      dragYCtrl.value = 0.0;
       return;
     }
 
-    _pressCtrl.animateWith(
+    pressCtrl.animateWith(
       SpringSimulation(
         _releaseJellySpring,
-        _pressCtrl.value,
+        pressCtrl.value,
         0.0,
-        _pressCtrl.velocity,
+        pressCtrl.velocity,
       ),
     );
-    if (_dragXCtrl.value.abs() > 0.01) {
-      _dragXCtrl.animateWith(
-        SpringSimulation(_dragReturnSpring, _dragXCtrl.value, 0.0, 0.0),
+    if (dragXCtrl.value.abs() > 0.01) {
+      dragXCtrl.animateWith(
+        SpringSimulation(_dragReturnSpring, dragXCtrl.value, 0.0, 0.0),
       );
     } else {
-      _dragXCtrl.value = 0.0;
+      dragXCtrl.value = 0.0;
     }
-    if (_dragYCtrl.value.abs() > 0.01) {
-      _dragYCtrl.animateWith(
-        SpringSimulation(_dragReturnSpring, _dragYCtrl.value, 0.0, 0.0),
+    if (dragYCtrl.value.abs() > 0.01) {
+      dragYCtrl.animateWith(
+        SpringSimulation(_dragReturnSpring, dragYCtrl.value, 0.0, 0.0),
       );
     } else {
-      _dragYCtrl.value = 0.0;
+      dragYCtrl.value = 0.0;
     }
   }
 
@@ -187,6 +180,22 @@ class _LiquidSpringInteractionState extends State<LiquidSpringInteraction>
   @override
   Widget build(BuildContext context) {
     if (widget.onTap == null) return widget.child;
+
+    final motion = _combinedMotion;
+    if (motion == null) {
+      return Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: _onPointerDown,
+        onPointerMove: _onPointerMove,
+        onPointerUp: (_) => _release(),
+        onPointerCancel: (_) => _release(),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: _handleTap,
+          child: widget.child,
+        ),
+      );
+    }
 
     final isLight = Theme.of(context).brightness == Brightness.light;
     final effectiveDelta =
@@ -202,12 +211,12 @@ class _LiquidSpringInteractionState extends State<LiquidSpringInteraction>
         behavior: HitTestBehavior.opaque,
         onTap: _handleTap,
         child: AnimatedBuilder(
-          animation: _combinedMotion,
+          animation: motion,
           child: widget.child,
           builder: (context, child) {
-            final p = _pressCtrl.value;
-            final dx = _dragXCtrl.value;
-            final dy = _dragYCtrl.value;
+            final p = _pressCtrl!.value;
+            final dx = _dragXCtrl!.value;
+            final dy = _dragYCtrl!.value;
 
             final baseScale = 1.0 + p * effectiveDelta;
             final axisDiff =

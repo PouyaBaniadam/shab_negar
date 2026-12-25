@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 import 'package:animated_theme_switcher/animated_theme_switcher.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -49,15 +50,27 @@ class DiaryDetailScreen extends StatefulWidget {
   State<DiaryDetailScreen> createState() => _DiaryDetailScreenState();
 }
 
-class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
+class _DiaryDetailScreenState extends State<DiaryDetailScreen>
+    with WidgetsBindingObserver {
   static const int _maxTagsPerDay = 5;
 
   final _titleController = TextEditingController();
   final _tagController = TextEditingController();
   final _tagFocusNode = FocusNode();
   final _editorFocusNode = FocusNode();
+  final _listScrollController = ScrollController();
+  final _viewportKey = GlobalKey();
+  final _editorCardKey = GlobalKey();
   final _pageSnapCtrl = ThanosSnapController();
   late quill.QuillController _quillController;
+
+  ui.FlutterView? _view;
+  double _lastViewInsetBottom = 0.0;
+  int _lastQuillDocLength = 0;
+  int _lastQuillSelectionOffset = -1;
+  bool _scrollScheduled = false;
+  bool _pendingPullToTop = false;
+  bool _pendingInstantScroll = false;
 
   DiaryEntry? _entry;
   DiaryMood _selectedMood = DiaryMood.neutral;
@@ -78,14 +91,19 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _quillController = quill.QuillController.basic();
+    _quillController.addListener(_onQuillChanged);
     _tagController.addListener(_onTagInputChanged);
     _tagFocusNode.addListener(_onTagFocusChanged);
+    _editorFocusNode.addListener(_onEditorFocusChanged);
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _view = View.maybeOf(context);
+    _lastViewInsetBottom = _currentViewInsetBottom();
     _isRtl = Directionality.of(context) == TextDirection.rtl;
     if (!_initialized) {
       _initialized = true;
@@ -94,15 +112,250 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
   }
 
   @override
+  void didChangeMetrics() {
+    if (!mounted) return;
+    final nextInset = _currentViewInsetBottom();
+    final keyboardGrew = nextInset > _lastViewInsetBottom + 1.0;
+    final wasClosed = _lastViewInsetBottom < 20.0;
+    _lastViewInsetBottom = nextInset;
+
+    if (keyboardGrew && _isEditing && _editorFocusNode.hasFocus) {
+      _scheduleEnsureCaretVisible(instant: true, pullToTop: wasClosed);
+    }
+  }
+
+  double _currentViewInsetBottom() {
+    final view = _view;
+    if (view == null || view.devicePixelRatio <= 0) return 0.0;
+    return view.viewInsets.bottom / view.devicePixelRatio;
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _tagController.removeListener(_onTagInputChanged);
     _tagFocusNode.removeListener(_onTagFocusChanged);
+    _editorFocusNode.removeListener(_onEditorFocusChanged);
+    _quillController.removeListener(_onQuillChanged);
     _titleController.dispose();
     _tagController.dispose();
     _tagFocusNode.dispose();
     _editorFocusNode.dispose();
+    _listScrollController.dispose();
     _quillController.dispose();
     super.dispose();
+  }
+
+  void _onEditorFocusChanged() {
+    if (!mounted) return;
+    if (_isEditing && _editorFocusNode.hasFocus) {
+      _scheduleEnsureCaretVisible(pullToTop: true);
+    }
+  }
+
+  void _onQuillChanged() {
+    if (!mounted || !_isEditing || !_editorFocusNode.hasFocus) return;
+    final docLen = _quillController.document.length;
+    final selOffset = _quillController.selection.extentOffset;
+    if (docLen == _lastQuillDocLength &&
+        selOffset == _lastQuillSelectionOffset) {
+      return;
+    }
+    _lastQuillDocLength = docLen;
+    _lastQuillSelectionOffset = selOffset;
+    _scheduleEnsureCaretVisible();
+  }
+
+  void _scheduleEnsureCaretVisible({
+    bool instant = false,
+    bool pullToTop = false,
+  }) {
+    if (pullToTop) _pendingPullToTop = true;
+    if (instant) _pendingInstantScroll = true;
+    if (_scrollScheduled) return;
+    _scrollScheduled = true;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _scrollScheduled = false;
+      final doPullToTop = _pendingPullToTop;
+      final doInstant = _pendingInstantScroll;
+      _pendingPullToTop = false;
+      _pendingInstantScroll = false;
+
+      if (!mounted || !_isEditing || !_editorFocusNode.hasFocus) return;
+      _ensureCaretVisibleNow(instant: doInstant, pullToTop: doPullToTop);
+    });
+  }
+
+  void _ensureCaretVisibleNow({
+    required bool instant,
+    required bool pullToTop,
+  }) {
+    if (!_listScrollController.hasClients) return;
+    final viewportBox =
+        _viewportKey.currentContext?.findRenderObject() as RenderBox?;
+    final editorBox =
+        _editorCardKey.currentContext?.findRenderObject() as RenderBox?;
+    if (viewportBox == null ||
+        !viewportBox.hasSize ||
+        editorBox == null ||
+        !editorBox.hasSize) {
+      return;
+    }
+
+    final topInset = MediaQuery.paddingOf(context).top;
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final viewportTop = viewportBox.localToGlobal(Offset.zero).dy;
+    final viewportHeight = viewportBox.size.height;
+
+    final visibleTop = viewportTop + topInset + 120.0;
+// Keeps caret cleanly above the floating bottom media dock (~66px) & edge fade.
+    final visibleBottom = viewportTop + viewportHeight - (bottomInset + 92.0);
+    if (visibleBottom <= visibleTop + 40.0) return;
+
+    final editorTopGlobal = editorBox.localToGlobal(Offset.zero).dy;
+    final caretYInCard = _estimateCaretYInEditorCard(
+      editorBox.size.width,
+      editorBox.size.height,
+    );
+
+    final current = _listScrollController.offset;
+    final maxScroll = _listScrollController.position.maxScrollExtent;
+    double target = current;
+
+    if (pullToTop) {
+      final shiftUp = editorTopGlobal - visibleTop;
+      if (shiftUp > 8.0) {
+        target = (current + shiftUp).clamp(0.0, maxScroll);
+      }
+    }
+
+    final appliedShift = target - current;
+    final projCaretTop = (editorTopGlobal + caretYInCard - 28.0) - appliedShift;
+    final projCaretBottom =
+        (editorTopGlobal + caretYInCard + 36.0) - appliedShift;
+
+    if (projCaretBottom > visibleBottom) {
+      target =
+          (target + (projCaretBottom - visibleBottom)).clamp(0.0, maxScroll);
+    } else if (projCaretTop < visibleTop) {
+      target = (target - (visibleTop - projCaretTop)).clamp(0.0, maxScroll);
+    }
+
+    if ((target - current).abs() < 2.0) return;
+
+    if (instant) {
+      _listScrollController.jumpTo(target);
+    } else {
+      _listScrollController.animateTo(
+        target,
+        duration: const Duration(milliseconds: 140),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
+  double _estimateCaretYInEditorCard(
+    double cardWidth,
+    double actualCardHeight,
+  ) {
+    final doc = _quillController.document;
+    final docLen = doc.length;
+    if (docLen <= 0) return 96.0;
+
+    final sel = _quillController.selection;
+    final rawOffset = sel.isValid ? sel.extentOffset : (docLen - 1);
+    final caretOffset = rawOffset.clamp(0, (docLen - 1).clamp(0, docLen));
+    final charsPerLine = ((cardWidth - 36.0) / 8.2).clamp(18.0, 90.0);
+
+    double contentY = 0.0;
+    int pos = 0;
+    int currentLineChars = 0;
+    double currentLineHeight = 26.0;
+    bool reachedCaret = false;
+    bool sawTrailingNewline = false;
+
+    for (final op in doc.toDelta().toList()) {
+      if (!op.isInsert) continue;
+      final data = op.data;
+      final headerRaw = op.attributes?['header'];
+      final headerLvl = headerRaw is int
+          ? headerRaw
+          : int.tryParse(headerRaw?.toString() ?? '');
+      final segLineHeight = switch (headerLvl) {
+        1 => 34.0,
+        2 => 29.0,
+        3 => 26.5,
+        _ => 26.0,
+      };
+
+      if (data is String) {
+        if (reachedCaret) {
+          final nlIdx = data.indexOf('\n');
+          if (nlIdx != -1 && (pos + nlIdx) < (docLen - 1)) {
+            sawTrailingNewline = true;
+            break;
+          }
+          pos += data.length;
+          continue;
+        }
+
+        for (int i = 0; i < data.length; i++) {
+          if (pos >= caretOffset) {
+            reachedCaret = true;
+            final nlIdx = data.indexOf('\n', i);
+            if (nlIdx != -1 && (pos + (nlIdx - i)) < (docLen - 1)) {
+              sawTrailingNewline = true;
+            }
+            break;
+          }
+          if (data[i] == '\n') {
+            final wrapped =
+                (currentLineChars / charsPerLine).ceil().clamp(1, 20);
+            final h = headerLvl != null ? segLineHeight : currentLineHeight;
+            contentY += wrapped * h + 6.0;
+            currentLineChars = 0;
+            currentLineHeight = 26.0;
+          } else {
+            currentLineChars++;
+            if (segLineHeight > currentLineHeight) {
+              currentLineHeight = segLineHeight;
+            }
+          }
+          pos++;
+        }
+      } else if (data is Map) {
+        if (reachedCaret) {
+          sawTrailingNewline = true;
+          break;
+        }
+        final raw = (data['custom'] ?? data).toString();
+        if (raw.contains(DiaryDocumentCodec.alertEmbedKey)) {
+          contentY += 112.0;
+        } else if (raw.contains(DiaryDocumentCodec.dividerEmbedKey)) {
+          contentY += 29.0;
+        } else {
+          contentY += 78.0;
+        }
+        currentLineChars = 0;
+        currentLineHeight = 26.0;
+        pos += 1;
+        if (pos >= caretOffset) {
+          reachedCaret = true;
+        }
+      }
+    }
+
+    final activeWrapped = (currentLineChars / charsPerLine).ceil().clamp(1, 20);
+    contentY += activeWrapped * currentLineHeight;
+
+// When document already outgrew minHeight (280 + ~95 chrome), bottom edge is real text.
+    if (!sawTrailingNewline && actualCardHeight > 382.0) {
+      return (actualCardHeight - 28.0).clamp(96.0, actualCardHeight);
+    }
+
+    final maxSafe = (actualCardHeight - 16.0).clamp(96.0, actualCardHeight);
+    return (96.0 + contentY).clamp(96.0, maxSafe);
   }
 
   void _onTagInputChanged() {
@@ -190,12 +443,16 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
       isRtl: _isRtl,
     );
     final oldController = _quillController;
+    oldController.removeListener(_onQuillChanged);
     _quillController = quill.QuillController(
       document: doc,
       selection: TextSelection.collapsed(
         offset: (doc.length - 1).clamp(0, doc.length),
       ),
     );
+    _lastQuillDocLength = doc.length;
+    _lastQuillSelectionOffset = _quillController.selection.extentOffset;
+    _quillController.addListener(_onQuillChanged);
     oldController.dispose();
 
     setState(() {
@@ -467,7 +724,6 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
   Future<MediaAttachment?> _acquireMedia(MediaType type) async {
     final hadKeyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 50;
     _hideKeyboard();
-// Give Android IME a brief 60ms head-start to dismiss before sliding the sheet up.
     if (hadKeyboardOpen) {
       await Future<void>.delayed(const Duration(milliseconds: 60));
       if (!mounted) return null;
@@ -609,7 +865,9 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     final showEditingChrome = _isEditing && !_loading;
     final listTopPadding = topInset + (showEditingChrome ? 120 : 66);
-    final listBottomPadding = bottomInset + (showEditingChrome ? 86 : 32);
+// Generous bottom clearance so the last lines always scroll cleanly above
+// the floating media dock & keyboard.
+    final listBottomPadding = bottomInset + (showEditingChrome ? 132 : 32);
 
     return PopScope(
       onPopInvokedWithResult: (didPop, _) {
@@ -618,125 +876,139 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
       child: ThemeSwitchingArea(
         child: Scaffold(
           resizeToAvoidBottomInset: true,
-          body: Stack(
-            fit: StackFit.expand,
-            children: [
-              AmbientGlassBackdrop(
-                mood: _selectedMood,
-                moodAccent: _selectedMood.color,
-                touchOrigin: _moodTapOrigin,
-                isFocusMode: _isFocusMode,
-              ),
-              if (_loading)
-                const Center(child: CircularProgressIndicator())
-              else
-                ThanosSnapDeletable(
-                  controller: _pageSnapCtrl,
-                  shrinkAfter: false,
-                  onCompleted: () => Navigator.of(context).pop(true),
-                  child: ListView(
-                    physics: const BouncingScrollPhysics(
-                      parent: AlwaysScrollableScrollPhysics(),
-                    ),
-                    padding: EdgeInsets.fromLTRB(
-                      16,
-                      listTopPadding,
-                      16,
-                      listBottomPadding,
-                    ),
-                    children: [
-                      AnimatedSize(
-                        duration: const Duration(milliseconds: 280),
-                        curve: Curves.easeOutCubic,
-                        alignment: Alignment.topCenter,
-                        child: _isFocusMode
-                            ? const SizedBox.shrink()
-                            : Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  _buildMoodStrip(context, p),
-                                  const SizedBox(height: 12),
-                                  _buildTagsSection(context, p, l),
-                                  const SizedBox(height: 14),
-                                ],
-                              ),
-                      ),
-                      if (_isEditing)
-                        DiaryRichEditor(
-                          titleController: _titleController,
-                          quillController: _quillController,
-                          editorFocusNode: _editorFocusNode,
-                          repository: widget.repository,
-                          vaultService: widget.vaultService,
-                          onReplaceMedia: (type) => _acquireMedia(type),
-                        )
-                      else
-                        _buildReaderCard(p, l),
-                    ],
-                  ),
-                ),
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                child: LiquidScrollEdgeFade(
-                  isTop: true,
-                  height: topInset + (showEditingChrome ? 116 : 68),
+          body: GlassBackdropGroup.hoisted(
+            backdrop: Stack(
+              key: _viewportKey,
+              fit: StackFit.expand,
+              children: [
+                AmbientGlassBackdrop(
+                  mood: _selectedMood,
                   moodAccent: _selectedMood.color,
+                  touchOrigin: _moodTapOrigin,
+                  isFocusMode: _isFocusMode,
                 ),
-              ),
-              if (showEditingChrome)
+                if (_loading)
+                  const Center(child: CircularProgressIndicator())
+                else
+                  ThanosSnapDeletable(
+                    controller: _pageSnapCtrl,
+                    shrinkAfter: false,
+                    onCompleted: () => Navigator.of(context).pop(true),
+                    child: ListView(
+                      controller: _listScrollController,
+                      physics: const BouncingScrollPhysics(
+                        parent: AlwaysScrollableScrollPhysics(),
+                      ),
+                      padding: EdgeInsets.fromLTRB(
+                        16,
+                        listTopPadding,
+                        16,
+                        listBottomPadding,
+                      ),
+                      children: [
+                        AnimatedSize(
+                          duration: const Duration(milliseconds: 280),
+                          curve: Curves.easeOutCubic,
+                          alignment: Alignment.topCenter,
+                          child: _isFocusMode
+                              ? const SizedBox.shrink()
+                              : Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    _buildMoodStrip(context, p),
+                                    const SizedBox(height: 12),
+                                    _buildTagsSection(context, p, l),
+                                    const SizedBox(height: 14),
+                                  ],
+                                ),
+                        ),
+                        if (_isEditing)
+                          KeyedSubtree(
+                            key: _editorCardKey,
+                            child: DiaryRichEditor(
+                              titleController: _titleController,
+                              quillController: _quillController,
+                              editorFocusNode: _editorFocusNode,
+                              repository: widget.repository,
+                              vaultService: widget.vaultService,
+                              onReplaceMedia: (type) => _acquireMedia(type),
+                            ),
+                          )
+                        else
+                          _buildReaderCard(p, l),
+                      ],
+                    ),
+                  ),
                 Positioned(
-                  bottom: 0,
+                  top: 0,
                   left: 0,
                   right: 0,
                   child: LiquidScrollEdgeFade(
-                    isTop: false,
-                    height: bottomInset + 78,
+                    isTop: true,
+                    height: topInset + (showEditingChrome ? 116 : 68),
                     moodAccent: _selectedMood.color,
                   ),
                 ),
-              Positioned(
-                top: topInset + 10,
-                left: 0,
-                right: 0,
-                child: LiquidGlassScope(
-                  quality: GlassQuality.standard,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _buildFixedHeader(context, p, l),
-                      if (showEditingChrome)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
-                          child: LiquidGlassSurface(
-                            borderRadius: 20,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 5,
-                            ),
-                            child: DiaryEditorToolbar(
-                              controller: _quillController,
-                              focusNode: _editorFocusNode,
-                              onInsertDivider: () =>
-                                  DiaryRichEditor.insertDivider(
-                                _quillController,
+                if (showEditingChrome)
+                  Positioned(
+                    bottom: 0,
+                    left: 0,
+                    right: 0,
+                    child: LiquidScrollEdgeFade(
+                      isTop: false,
+                      height: bottomInset + 72,
+                      moodAccent: _selectedMood.color,
+                    ),
+                  ),
+              ],
+            ),
+            overlay: Stack(
+              fit: StackFit.expand,
+              children: [
+                Positioned(
+                  top: topInset + 10,
+                  left: 0,
+                  right: 0,
+                  child: LiquidGlassScope(
+                    quality: GlassQuality.standard,
+                    useBackdropGroup: false,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _buildFixedHeader(context, p, l),
+                        if (showEditingChrome)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
+                            child: LiquidGlassSurface(
+                              borderRadius: 20,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 5,
+                              ),
+                              child: DiaryEditorToolbar(
+                                controller: _quillController,
+                                focusNode: _editorFocusNode,
+                                onInsertDivider: () =>
+                                    DiaryRichEditor.insertDivider(
+                                  _quillController,
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              if (showEditingChrome)
-                Positioned(
-                  bottom: bottomInset + 10,
-                  left: 16,
-                  right: 16,
-                  child: _buildBottomMediaDock(p, l),
-                ),
-            ],
+                if (showEditingChrome)
+                  Positioned(
+                    bottom: bottomInset + 10,
+                    left: 16,
+                    right: 16,
+                    child: _buildBottomMediaDock(p, l),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -905,6 +1177,7 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
           children: [
             for (final tag in _tags)
               _SnappableTagChip(
+                key: ValueKey('tag_$tag'),
                 tag: tag,
                 isEditing: _isEditing,
                 palette: p,
@@ -989,8 +1262,6 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
               ),
           ],
         ),
-
-// Instant 1-tap autocomplete suggestions from previous days' tags.
         AnimatedSize(
           duration: const Duration(milliseconds: 220),
           curve: Curves.easeOutCubic,
@@ -1118,6 +1389,7 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
     return Center(
       child: LiquidGlassScope(
         quality: GlassQuality.standard,
+        useBackdropGroup: false,
         child: LiquidGlassPillGroup(
           variant: GlassVariant.regular,
           quality: GlassQuality.standard,
@@ -1150,52 +1422,58 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
   }
 }
 
-class _SnappableTagChip extends StatelessWidget {
+class _SnappableTagChip extends StatefulWidget {
   final String tag;
   final bool isEditing;
   final DiaryPalette palette;
   final Function(dynamic)? onTap;
   final VoidCallback onDelete;
 
-  _SnappableTagChip({
+  const _SnappableTagChip({
+    super.key,
     required this.tag,
     required this.isEditing,
     required this.palette,
     this.onTap,
     required this.onDelete,
-  }) : _snapCtrl = ThanosSnapController();
+  });
 
-  final ThanosSnapController _snapCtrl;
+  @override
+  State<_SnappableTagChip> createState() => _SnappableTagChipState();
+}
+
+class _SnappableTagChipState extends State<_SnappableTagChip> {
+  final ThanosSnapController _snapCtrl = ThanosSnapController();
 
   @override
   Widget build(BuildContext context) {
     return ThanosSnapDeletable(
       controller: _snapCtrl,
-      onCompleted: onDelete,
+      onCompleted: widget.onDelete,
       child: LiquidGlassSurface.hero(
         borderRadius: 15,
         padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
         stretchOnTouch: true,
-        onTap: isEditing ? null : () => onTap?.call(null),
+        onTap: widget.isEditing ? null : () => widget.onTap?.call(null),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              '#$tag',
+              '#${widget.tag}',
               style: TextStyle(
-                color: palette.accent,
+                color: widget.palette.accent,
                 fontSize: 12.5,
                 fontWeight: FontWeight.w600,
               ),
             ),
-            if (isEditing) ...[
+            if (widget.isEditing) ...[
               const SizedBox(width: 5),
               GestureDetector(
                 onTap: () => _snapCtrl.snap(),
                 child: Icon(
                   Icons.close_rounded,
                   size: 14,
-                  color: palette.inkMuted,
+                  color: widget.palette.inkMuted,
                 ),
               ),
             ],

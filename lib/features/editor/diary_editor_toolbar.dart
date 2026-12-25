@@ -40,9 +40,31 @@ class _DiaryEditorToolbarState extends State<DiaryEditorToolbar> {
     '#94A3B8',
   ];
 
+  String _lastStyleSignature = '';
+
+  String _styleSignature() {
+    final c = widget.controller;
+    final attrs = c.getSelectionStyle().attributes;
+    return [
+      c.hasUndo,
+      c.hasRedo,
+      attrs.containsKey('bold'),
+      attrs.containsKey('italic'),
+      attrs.containsKey('underline'),
+      attrs.containsKey('strike'),
+      attrs.containsKey('blockquote'),
+      attrs.containsKey('link'),
+      attrs['header']?.value,
+      attrs['list']?.value,
+      attrs['align']?.value,
+      attrs['color']?.value,
+    ].join('|');
+  }
+
   @override
   void initState() {
     super.initState();
+    _lastStyleSignature = _styleSignature();
     widget.controller.addListener(_onSelectionChanged);
   }
 
@@ -51,6 +73,7 @@ class _DiaryEditorToolbarState extends State<DiaryEditorToolbar> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller != widget.controller) {
       oldWidget.controller.removeListener(_onSelectionChanged);
+      _lastStyleSignature = _styleSignature();
       widget.controller.addListener(_onSelectionChanged);
     }
   }
@@ -61,8 +84,13 @@ class _DiaryEditorToolbarState extends State<DiaryEditorToolbar> {
     super.dispose();
   }
 
+  // Only rebuild the 22 toolbar buttons when an actual toggle/style changed.
   void _onSelectionChanged() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    final next = _styleSignature();
+    if (next == _lastStyleSignature) return;
+    _lastStyleSignature = next;
+    setState(() {});
   }
 
   void _ensureValidSelection() {
@@ -272,7 +300,6 @@ class _DiaryEditorToolbarState extends State<DiaryEditorToolbar> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-// 1. Undo / Redo pinned at the very front for instant access.
           _FormatButton(
             icon: Icons.undo_rounded,
             tooltip: l.toolbarUndo,
@@ -292,8 +319,6 @@ class _DiaryEditorToolbarState extends State<DiaryEditorToolbar> {
             },
           ),
           _ToolbarSeparator(color: p.divider),
-
-// 2. Core inline formatting & text color.
           _FormatButton(
             icon: Icons.format_bold_rounded,
             tooltip: l.toolbarBold,
@@ -326,8 +351,6 @@ class _DiaryEditorToolbarState extends State<DiaryEditorToolbar> {
             onTap: () => _toggle(quill.Attribute.strikeThrough),
           ),
           _ToolbarSeparator(color: p.divider),
-
-// 3. Markdown section divider (---) & daily journaling lists right up front.
           _FormatButton(
             icon: Icons.horizontal_rule_rounded,
             tooltip: l.toolbarInsertDivider,
@@ -355,8 +378,6 @@ class _DiaryEditorToolbarState extends State<DiaryEditorToolbar> {
             onTap: () => _toggle(quill.Attribute.ol),
           ),
           _ToolbarSeparator(color: p.divider),
-
-// 4. Headings.
           _FormatButton(
             label: 'H1',
             selected: headerLevel == 1,
@@ -373,8 +394,6 @@ class _DiaryEditorToolbarState extends State<DiaryEditorToolbar> {
             onTap: () => _toggleHeader(3),
           ),
           _ToolbarSeparator(color: p.divider),
-
-// 5. Callouts, Quotes & Links.
           GlassMorphTrigger(
             builder: (_, anchor) => _FormatButton(
               icon: Icons.notification_important_outlined,
@@ -397,8 +416,6 @@ class _DiaryEditorToolbarState extends State<DiaryEditorToolbar> {
             ),
           ),
           _ToolbarSeparator(color: p.divider),
-
-// 6. Physical Right / Center / Left alignment.
           _FormatButton(
             icon: Icons.format_align_right_rounded,
             tooltip: l.toolbarAlignRight,

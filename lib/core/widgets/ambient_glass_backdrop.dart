@@ -1,7 +1,7 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
-import 'package:flutter/scheduler.dart';
 import '../../domain/models/mood.dart';
 import '../theme/diary_palette.dart';
 
@@ -14,21 +14,21 @@ class _ShaderClock extends ChangeNotifier {
     elapsedSeconds = (elapsedSeconds + deltaSeconds) % 3600.0;
     notifyListeners();
   }
+
+  void advanceSilent(double deltaSeconds) {
+    elapsedSeconds = (elapsedSeconds + deltaSeconds) % 3600.0;
+  }
 }
 
-/// Mood-driven GPU fragment shader backdrop with radial liquid shockwave
-/// transitions, zero-rebuild paint-phase ticking, smart frame pacing,
-/// and static zero-cost rendering when no mood is selected (`HomeScreen`).
+/// Mood-driven GPU fragment shader backdrop with:
+/// - 0 FPS cached static frame on Neutral / Focus Mode / Keyboard open
+/// - Full 60/120Hz radial liquid shockwave transition
+/// - Low-power 20 FPS steady ambient timer (no idle 120Hz Ticker wakeups)
+/// - Zero-shader static aurora mesh on HomeScreen (no mood selected)
 class AmbientGlassBackdrop extends StatefulWidget {
   final DiaryMood? mood;
   final Color? moodAccent;
-
-  /// Normalized (0..1) screen position of the tapped mood pill so the radial
-  /// shockwave expands directly from the user's finger.
   final Offset? touchOrigin;
-
-  /// Slows shader motion during Focus Mode or active keyboard typing to save
-  /// battery and prevent visual distraction while writing.
   final bool isFocusMode;
 
   const AmbientGlassBackdrop({
@@ -39,9 +39,6 @@ class AmbientGlassBackdrop extends StatefulWidget {
     this.isFocusMode = false,
   });
 
-  /// Preloads the fragment shader binary AND warms up the GPU pipeline state
-  /// object (PSO) on an offscreen canvas during splash screen so the first
-  /// navigation to `DiaryDetailScreen` never hitches.
   static Future<void> preload() async {
     try {
       final program = await _AmbientGlassBackdropState._loadProgram();
@@ -49,16 +46,14 @@ class AmbientGlassBackdrop extends StatefulWidget {
       final recorder = ui.PictureRecorder();
       final canvas = Canvas(recorder, const Rect.fromLTWH(0, 0, 16, 16));
 
-      // Populate all 24 uniform slots and force the GPU driver to compile
-      // both steady and transition branches.
       for (int i = 0; i < 24; i++) {
         shader.setFloat(i, 1.0);
       }
       shader.setFloat(0, 16.0);
       shader.setFloat(1, 16.0);
-      shader.setFloat(4, 1.0); // Joyful branch
-      shader.setFloat(5, 8.0); // Sad branch (rain droplets)
-      shader.setFloat(6, 0.5); // Mid-transition branch
+      shader.setFloat(4, 1.0);
+      shader.setFloat(5, 8.0);
+      shader.setFloat(6, 0.5);
 
       canvas.drawRect(
         const Rect.fromLTWH(0, 0, 16, 16),
@@ -69,9 +64,7 @@ class AmbientGlassBackdrop extends StatefulWidget {
       image.dispose();
       picture.dispose();
       shader.dispose();
-    } catch (_) {
-      // Safely ignore if shaders are unsupported on the current target.
-    }
+    } catch (_) {}
   }
 
   @override
@@ -79,7 +72,9 @@ class AmbientGlassBackdrop extends StatefulWidget {
 }
 
 class _AmbientGlassBackdropState extends State<AmbientGlassBackdrop>
-    with TickerProviderStateMixin, WidgetsBindingObserver {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+  static const Duration _ambientInterval = Duration(milliseconds: 50); // 20 FPS
+
   static ui.FragmentProgram? _cachedProgram;
   static Future<ui.FragmentProgram>? _loadingFuture;
 
@@ -93,14 +88,18 @@ class _AmbientGlassBackdropState extends State<AmbientGlassBackdrop>
   }
 
   ui.FragmentShader? _shader;
+  ui.FlutterView? _view;
   final _ShaderClock _clock = _ShaderClock();
-  late final Ticker _ticker;
+  final Stopwatch _stopwatch = Stopwatch()..start();
   late final AnimationController _transitionCtrl;
   late final Listenable _painterRepaint;
 
-  Duration _lastTick = Duration.zero;
-  Duration _lastFramePaint = Duration.zero;
+  Timer? _ambientTimer;
+  int _lastFrameUs = 0;
   bool _appActive = true;
+  bool _keyboardOpen = false;
+  bool _tickerEnabled = true;
+  bool _reduceMotion = false;
 
   double _currMoodId = 0.0;
   double _prevMoodId = 0.0;
@@ -126,17 +125,39 @@ class _AmbientGlassBackdropState extends State<AmbientGlassBackdrop>
       vsync: this,
       duration: const Duration(milliseconds: 820),
       value: 1.0,
-    )..addStatusListener((_) => _syncTickerState());
+    )
+      ..addListener(_onTransitionTick)
+      ..addStatusListener((_) => _syncAnimationState());
 
     _painterRepaint = Listenable.merge([_clock, _transitionCtrl]);
-    _ticker = createTicker(_onTick);
     _ensureShaderLoaded();
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _syncTickerState();
+    _view = View.maybeOf(context);
+    _tickerEnabled = TickerMode.of(context);
+    _reduceMotion = MediaQuery.disableAnimationsOf(context);
+    _updateKeyboardState();
+    _syncAnimationState();
+  }
+
+  @override
+  void didChangeMetrics() {
+    if (!mounted) return;
+    if (_updateKeyboardState()) {
+      _syncAnimationState();
+    }
+  }
+
+  bool _updateKeyboardState() {
+    final view = _view;
+    if (view == null || view.devicePixelRatio <= 0) return false;
+    final open = (view.viewInsets.bottom / view.devicePixelRatio) > 80.0;
+    if (open == _keyboardOpen) return false;
+    _keyboardOpen = open;
+    return true;
   }
 
   @override
@@ -158,25 +179,28 @@ class _AmbientGlassBackdropState extends State<AmbientGlassBackdrop>
           widget.touchOrigin!.dy.clamp(0.0, 1.0),
         );
       }
+      _lastFrameUs = _stopwatch.elapsedMicroseconds;
+      _stopAmbientTimer();
       _transitionCtrl.forward(from: 0.0);
     }
 
-    _syncTickerState();
+    _syncAnimationState();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _appActive = state == AppLifecycleState.resumed;
-    _syncTickerState();
+    _syncAnimationState();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _ticker.dispose();
+    _stopAmbientTimer();
     _transitionCtrl.dispose();
     _clock.dispose();
     _shader?.dispose();
+    _stopwatch.stop();
     super.dispose();
   }
 
@@ -210,7 +234,7 @@ class _AmbientGlassBackdropState extends State<AmbientGlassBackdrop>
   Future<void> _ensureShaderLoaded() async {
     if (_cachedProgram != null) {
       _shader = _cachedProgram!.fragmentShader();
-      _syncTickerState();
+      _syncAnimationState();
       return;
     }
     try {
@@ -219,62 +243,63 @@ class _AmbientGlassBackdropState extends State<AmbientGlassBackdrop>
       setState(() {
         _shader = program.fragmentShader();
       });
-      _syncTickerState();
-    } catch (_) {
-      // Fallback CustomPainter remains active if shaders are unavailable.
-    }
+      _syncAnimationState();
+    } catch (_) {}
   }
 
-  bool get _hasActiveMoodScene =>
-      _currMoodId > 0.5 || _transitionCtrl.isAnimating;
+  bool get _hasShaderScene => _currMoodId > 0.5 || _transitionCtrl.isAnimating;
 
-  void _syncTickerState() {
+  bool get _isNeutralOrNone =>
+      _currMoodId < 0.5 || (_currMoodId - 5.0).abs() < 0.1;
+
+  bool get _shouldAnimateSteady =>
+      _shader != null &&
+      _appActive &&
+      _tickerEnabled &&
+      !_reduceMotion &&
+      !_isNeutralOrNone &&
+      !widget.isFocusMode &&
+      !_keyboardOpen &&
+      !_transitionCtrl.isAnimating;
+
+  void _onTransitionTick() {
+    final nowUs = _stopwatch.elapsedMicroseconds;
+    final dt = ((nowUs - _lastFrameUs) / 1000000.0).clamp(0.0, 0.05);
+    _lastFrameUs = nowUs;
+    // Silent advance: _transitionCtrl itself already notifies _painterRepaint.
+    _clock.advanceSilent(dt);
+  }
+
+  void _syncAnimationState() {
     if (!mounted) return;
-    final tickerEnabled = TickerMode.of(context);
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
-
-    // Only tick the GPU shader when a mood is active or transitioning.
-    // On HomeScreen (no mood), 0 shader ticks run so scrolling is 120Hz.
-    final shouldRun = _shader != null &&
-        _appActive &&
-        tickerEnabled &&
-        !reduceMotion &&
-        _hasActiveMoodScene;
-
-    if (shouldRun && !_ticker.isActive) {
-      _lastTick = Duration.zero;
-      _lastFramePaint = Duration.zero;
-      _ticker.start();
-    } else if (!shouldRun && _ticker.isActive) {
-      _ticker.stop();
+    if (_shouldAnimateSteady) {
+      _startAmbientTimer();
+    } else {
+      _stopAmbientTimer();
     }
   }
 
-  void _onTick(Duration elapsed) {
-    if (_lastTick == Duration.zero) {
-      _lastTick = elapsed;
-      _lastFramePaint = elapsed;
+  void _startAmbientTimer() {
+    if (_ambientTimer != null) return;
+    _lastFrameUs = _stopwatch.elapsedMicroseconds;
+    _ambientTimer = Timer.periodic(_ambientInterval, _onAmbientTick);
+  }
+
+  void _stopAmbientTimer() {
+    _ambientTimer?.cancel();
+    _ambientTimer = null;
+  }
+
+  void _onAmbientTick(Timer timer) {
+    if (!mounted || !_shouldAnimateSteady) {
+      timer.cancel();
+      if (identical(_ambientTimer, timer)) _ambientTimer = null;
       return;
     }
-
-    // During radial shockwave transition run at full display refresh rate;
-    // during steady ambient animation cap to ~40 FPS (25ms) for low power draw.
-    final isTransitioning = _transitionCtrl.isAnimating;
-    if (!isTransitioning && (elapsed - _lastFramePaint).inMilliseconds < 25) {
-      return;
-    }
-
-    final rawDt = (elapsed - _lastFramePaint).inMicroseconds / 1000000.0;
-    _lastTick = elapsed;
-    _lastFramePaint = elapsed;
-    final clampedDt = rawDt.clamp(0.0, 0.06);
-
-    final keyboardOpen =
-        mounted && MediaQuery.viewInsetsOf(context).bottom > 80.0;
-    final timeScale = (widget.isFocusMode || keyboardOpen) ? 0.25 : 1.0;
-
-    // Advances clock & repaints CustomPainter directly without widget setState!
-    _clock.advance(clampedDt * timeScale);
+    final nowUs = _stopwatch.elapsedMicroseconds;
+    final dt = ((nowUs - _lastFrameUs) / 1000000.0).clamp(0.0, 0.08);
+    _lastFrameUs = nowUs;
+    _clock.advance(dt);
   }
 
   @override
@@ -284,8 +309,7 @@ class _AmbientGlassBackdropState extends State<AmbientGlassBackdrop>
     final prevPrimary = _prevMoodColor ?? p.accent;
     final activeShader = _shader;
 
-    // Use the GPU mood shader whenever a mood is active or transitioning.
-    if (activeShader != null && _hasActiveMoodScene) {
+    if (activeShader != null && _hasShaderScene) {
       return RepaintBoundary(
         child: CustomPaint(
           painter: _MoodShaderPainter(
@@ -308,7 +332,6 @@ class _AmbientGlassBackdropState extends State<AmbientGlassBackdrop>
       );
     }
 
-    // Ultra-fast static cached backdrop for HomeScreen and untinted default state.
     final hasMood = _currMoodColor != null;
     return RepaintBoundary(
       child: CustomPaint(
@@ -383,16 +406,21 @@ class _MoodShaderPainter extends CustomPainter {
     shader.setFloat(22, defaultSecondary.g);
     shader.setFloat(23, defaultSecondary.b);
 
-    final paint = Paint()..shader = shader;
-    canvas.drawRect(Offset.zero & size, paint);
+    canvas.drawRect(Offset.zero & size, Paint()..shader = shader);
   }
 
   @override
   bool shouldRepaint(covariant _MoodShaderPainter old) {
-    return old.currMoodId != currMoodId ||
+    return old.shader != shader ||
+        old.currMoodId != currMoodId ||
         old.prevMoodId != prevMoodId ||
         old.isLight != isLight ||
-        old.currPrimary != currPrimary;
+        old.currPrimary != currPrimary ||
+        old.prevPrimary != prevPrimary ||
+        old.baseTop != baseTop ||
+        old.baseBottom != baseBottom ||
+        old.defaultSecondary != defaultSecondary ||
+        old.touchOrigin != touchOrigin;
   }
 }
 

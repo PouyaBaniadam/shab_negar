@@ -25,8 +25,9 @@ class _GlassScopeMarker extends InheritedWidget {
       oldWidget.quality != quality || oldWidget.variant != variant;
 }
 
-/// Shared floating glass scope wiring `GlassBackdropGroup` and a single
-/// `AdaptiveLiquidGlassLayer` so headers, toolbars, and docks cost only 1 pass.
+/// Shared floating glass scope wiring `GlassBackdropGroup` (optional) and a
+/// single `AdaptiveLiquidGlassLayer` so headers, toolbars, and docks share 1 pass.
+/// Pass `useBackdropGroup: false` when enclosed in `GlassBackdropGroup.hoisted`.
 class LiquidGlassScope extends StatelessWidget {
   final Widget child;
   final GlassVariant variant;
@@ -69,6 +70,8 @@ class LiquidGlassScope extends StatelessWidget {
 }
 
 /// Unifies related controls inside a single refractive iOS 27 liquid capsule.
+/// Keep `useBackdropGroup: true` (default) when inside a `LiquidGlassScope`
+/// so it shares the enclosing layer instead of switching into modal mode.
 class LiquidGlassPillGroup extends StatelessWidget {
   final Widget child;
   final double blend;
@@ -254,26 +257,24 @@ class LiquidGlassSurface extends StatelessWidget {
             ? Colors.white.withValues(alpha: 0.72)
             : Colors.white.withValues(alpha: 0.22));
 
-    return ClipRRect(
-      borderRadius: radius,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: radius,
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              Color.alphaBlend(
-                Colors.white.withValues(alpha: p.isLight ? 0.22 : 0.10),
-                bgColor,
-              ),
+    // No redundant ClipRRect around a rounded DecoratedBox.
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Color.alphaBlend(
+              Colors.white.withValues(alpha: p.isLight ? 0.22 : 0.10),
               bgColor,
-            ],
-          ),
-          border: Border.all(color: borderColor, width: 0.9),
+            ),
+            bgColor,
+          ],
         ),
-        child: content,
+        border: Border.all(color: borderColor, width: 0.9),
       ),
+      child: content,
     );
   }
 
@@ -310,33 +311,26 @@ class LiquidGlassSurface extends StatelessWidget {
             ? Colors.white.withValues(alpha: 0.85)
             : Colors.white.withValues(alpha: 0.17));
 
+    // Single DecoratedBox (no redundant ClipRRect) with lighter shadow blur.
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: radius,
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: p.isLight ? 0.06 : 0.24),
-            blurRadius: 18,
-            offset: const Offset(0, 7),
-            spreadRadius: -4,
+            color: Colors.black.withValues(alpha: p.isLight ? 0.06 : 0.22),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+            spreadRadius: -3,
           ),
         ],
-      ),
-      child: ClipRRect(
-        borderRadius: radius,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: radius,
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [tintedTop, tintedBottom],
-            ),
-            border: Border.all(color: rimColor, width: 1.0),
-          ),
-          child: content,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [tintedTop, tintedBottom],
         ),
+        border: Border.all(color: rimColor, width: 1.0),
       ),
+      child: content,
     );
   }
 
@@ -350,8 +344,6 @@ class LiquidGlassSurface extends StatelessWidget {
     final isModal = !useBackdropGroup;
 
     // Share the parent AdaptiveLiquidGlassLayer whenever inside a scope!
-    // Tints are applied via an inner translucent wash rather than spawning
-    // a separate full-screen framebuffer copy per button.
     final needsOwnLayer = isModal || scope == null;
 
     final shape = isCircular
@@ -422,8 +414,8 @@ class LiquidGlassSurface extends StatelessWidget {
                   ? (tintOverride != null ? 0.14 : 0.07)
                   : (tintOverride != null ? 0.24 : 0.26),
             ),
-            blurRadius: isModal ? 26 : 14,
-            offset: Offset(0, isModal ? 12 : 5),
+            blurRadius: isModal ? 18 : 10,
+            offset: Offset(0, isModal ? 8 : 4),
             spreadRadius: -3,
           ),
         ],
@@ -501,8 +493,7 @@ class LiquidGlassIconButton extends StatelessWidget {
 }
 
 /// Presents a fast, zero-hitch Liquid Glass bottom sheet using Flutter's
-/// `showModalBottomSheet` wrapped in `LiquidGlassSurface` instead of
-/// `GlassModalSheet.show`, eliminating multi-second first-open shader/layout stalls.
+/// `showModalBottomSheet` wrapped in `LiquidGlassSurface`.
 Future<T?> showLiquidGlassModalSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
